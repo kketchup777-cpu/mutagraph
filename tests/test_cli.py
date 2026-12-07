@@ -315,3 +315,73 @@ def test_version_flag_exits_zero(capsys):
         main(["--version"])
     assert excinfo.value.code == 0
     assert __version__ in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# user errors: one line and exit 2, never a traceback
+# ---------------------------------------------------------------------------
+
+
+def _write(path, text):
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_spec_for_another_store_is_one_line_and_exit_2(
+    store_path, checks_path, tmp_path, capsys
+):
+    """A deck carries ids from the store it was generated from.
+
+    Pairing it with a different store used to raise SpecError from inside the
+    replay loop: a nine-frame traceback and exit 1, although the README says an
+    invalid spec exits 2. The CLI now classifies it as a user error.
+    """
+    ledger = tmp_path / "ledger"
+    report = tmp_path / "r.json"
+    assert (
+        main(
+            ["run", "--store", store_path, "--checks", checks_path, "--seed", "7",
+             "--n", "6", "--ledger", str(ledger), "--report", str(report), "--quiet"]
+        )
+        == EXIT_OK
+    )
+    capsys.readouterr()
+
+    # A syntactically valid spec that names an id this store does not have.
+    deck = _write(
+        tmp_path / "deck.jsonl",
+        '{"id": "foreign", "op": "DEL_REL", "rid": "no-such-rid"}\n',
+    )
+    out = tmp_path / "aug.json"
+    code = main(
+        ["suggest", "--store", store_path, "--checks", checks_path,
+         "--ledger", str(ledger), "--out", str(out),
+         "--verify", "--spec", str(deck)]
+    )
+    captured = capsys.readouterr()
+    assert code == EXIT_USAGE, f"expected 2, got {code}"
+    assert "Traceback" not in captured.err
+    # Exactly one line of complaint, prefixed like every other message.
+    lines = [ln for ln in captured.err.splitlines() if ln.strip()]
+    assert len(lines) == 1, lines
+    assert lines[0].startswith("mutagraph:")
+    assert "deck" in lines[0] and "generated from" in lines[0]
+    # Nothing was written: the failure happens before the output file.
+    assert not out.exists()
+
+
+def test_classify_maps_each_user_error_to_a_code_and_keeps_bugs_loud():
+    """The error classifier only swallows errors it has a message for."""
+    from mutagraph.cli import _classify
+    from mutagraph.classify import CheckError
+    from mutagraph.ledger import LedgerError
+    from mutagraph.ops import SpecError
+    from mutagraph.store import StoreError
+
+    assert _classify(SpecError("bad spec")) == (2, "bad spec (the spec targets a different store's ids; regenerate it with --seed/--n)")
+    assert _classify(CheckError("bad suite"))[0] == 2
+    assert _classify(LedgerError("no ledger")) == (3, "no ledger")
+    assert _classify(StoreError("no store")) == (3, "no store")
+    # A genuine bug must keep its traceback, or reports become useless.
+    assert _classify(ZeroDivisionError("boom")) is None
+    assert _classify(RuntimeError("boom")) is None

@@ -489,6 +489,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+#: Exceptions that mean "the user asked for something that cannot be done", not
+#: "the program is broken". These exit 2 with one line. Anything else is a real
+#: bug and gets the traceback, because hiding it would make bug reports useless.
+_USER_ERRORS = ("SpecError", "CheckError", "SuggestionError", "StoreError", "LedgerError")
+
+
+def _classify(exc: BaseException) -> tuple[int, str] | None:
+    """Map a user-facing error to (exit code, one-line message), or None."""
+    name = type(exc).__name__
+    if name not in _USER_ERRORS:
+        return None
+    message = str(exc).strip().splitlines()
+    text = message[0] if message else name
+    # A spec written for another store is the commonest mistake a new user makes,
+    # and the most confusing one, because the numbers look plausible until an
+    # op fails on a uid or rid the new store does not have.
+    if name == "SpecError":
+        text = f"{text} (the spec targets a different store's ids; regenerate it with --seed/--n)"
+    code = EXIT_STORE if name in ("StoreError", "LedgerError") else EXIT_USAGE
+    return code, text
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -499,6 +521,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 130
     except BrokenPipeError:  # pragma: no cover - `| head`
         return EXIT_OK
+    except Exception as exc:  # noqa: BLE001 - classified below, re-raised if unknown
+        classified = _classify(exc)
+        if classified is None:
+            raise
+        code, text = classified
+        _err(text)
+        return code
 
 
 if __name__ == "__main__":  # pragma: no cover

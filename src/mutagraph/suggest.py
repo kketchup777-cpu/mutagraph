@@ -25,7 +25,7 @@ import relate
 
 from . import store as store_mod
 from .classify import SURVIVED_UNGUARDED
-from .ops import SpecError
+from .ops import SpecError, apply_mutation
 from .runner import execute_campaign, load_specs, summarise
 from .synth import (
     prune_checks,
@@ -324,6 +324,56 @@ def _refresh_html(
     print(f"annotated {os.path.abspath(html_path)}", file=stream)
 
 
+def _verify_specs(
+    store_path: str, spec_path: str | None, seed: int | None, n: int | None
+) -> list[dict]:
+    """Resolve and validate the deck for ``--verify``.
+
+    With ``--spec`` the specs are read and then *tried* against a throwaway clone:
+    a deck is written for one store's ids, and pairing it with another fails on
+    an operation the new store cannot satisfy. Trial-applying every spec here
+    turns that into one clear line instead of a traceback from the replay, before
+    anything is written.
+    """
+    if spec_path is not None:
+        if not os.path.isfile(spec_path):
+            raise SuggestionError(f"spec file not found: {spec_path}")
+        specs = load_specs(spec_path)
+        _trial_apply(store_path, specs)
+        return specs
+
+    from .generate import generate_specs
+    from .ops import graph_index
+
+    if not n:
+        raise SuggestionError("--verify with --seed needs --n")
+    with store_mod.open_read_only(store_path) as conn:
+        index = graph_index(conn)
+    return generate_specs(index, seed=int(seed), n=int(n))
+
+
+def _trial_apply(store_path: str, specs: list[dict], limit: int = 40) -> None:
+    """Apply the first few specs to a throwaway clone; raise SpecError on trouble.
+
+    Each spec gets its own transaction and is rolled back immediately, exactly as
+    the runner does. Applying them cumulatively would be wrong: a deck is a set of
+    independent single corruptions, so an earlier DEL_REL would make a later spec
+    on the same element look invalid.
+
+    Clamped so a large deck is still cheap: a mismatched deck fails in the first
+    handful of operations, and the point is a good error message, not coverage.
+    """
+    with store_mod.working_copy(store_path) as clone:
+        with relate.connect(clone) as conn:
+            for spec in specs[:limit]:
+                conn.autocommit = False
+                try:
+                    apply_mutation(conn, spec)
+                finally:
+                    conn.rollback()
+                    conn.autocommit = True
+
+
 def _survivor_weights(ledger_path: str) -> dict[str, int]:
     """Footprint key -> weight for ``--max-rules``, from the ledger.
 
@@ -425,6 +475,20 @@ def run_suggest(
     with open(checks_path, "r", encoding="utf-8") as fh:
         checks = json.load(fh)
 
+    # Validate the deck against this store before doing any work. A deck carries
+    # uids and rids from the store it was generated from, so pairing it with a
+    # different store fails part-way through a replay; failing here keeps the
+    # message one line and leaves no half-written artifacts behind.
+    if spec_path is not None or seed is not None:
+        try:
+            _verify_specs(store_path, spec_path, seed, n)
+        except SpecError as exc:
+            raise SuggestionError(
+                f"--verify could not apply the deck to this store: {exc} "
+                "(a deck carries ids from the store it was generated from; "
+                "use --seed/--n to make one for this store)"
+            ) from None
+
     try:
         augmented, proposals = synthesize_proposals(
             store_path, checks, ledger=ledger_path
@@ -494,22 +558,7 @@ def run_suggest(
         return EXIT_OK
 
     # ---- verification -----------------------------------------------------
-    try:
-        if spec_path is not None:
-            if not os.path.isfile(spec_path):
-                raise SuggestionError(f"spec file not found: {spec_path}")
-            specs = load_specs(spec_path)
-        else:
-            from .generate import generate_specs
-            from .ops import graph_index
-
-            if not n:
-                raise SuggestionError("--verify with --seed needs --n")
-            with store_mod.open_read_only(store_path) as conn:
-                index = graph_index(conn)
-            specs = generate_specs(index, seed=int(seed), n=int(n))
-    except SpecError as exc:
-        raise SuggestionError(str(exc)) from exc
+    specs = _verify_specs(store_path, spec_path, seed, n)
     if not specs:
         raise SuggestionError("no mutants to verify with (empty deck)")
 
