@@ -16,13 +16,13 @@ On the frozen LOTO deck, adding the synthesized rules caught **50 more semantic 
 
 ## Reproduce from this checkout
 
-Run in the repository root with the Relate **1.5.0** CLI on `PATH`. `PY` below uses the existing `eval/.venv/bin/python`; nothing is installed into the evaluator. With an isolated worktree, `git worktree list` supplies the primary checkout's path.
+Run in the repository root with the Relate **1.5.0** CLI on `PATH`. `PY` below uses the existing `eval/.venv/bin/python`; nothing is installed into the evaluator. In a linked checkout, `git rev-parse --show-toplevel` resolves the repository root this report and its evidence live in.
 
 ```sh
 export DO_NOT_TRACK=1 RELATE_TELEMETRY=off PYTHONDONTWRITEBYTECODE=1
-MAIN=$(git worktree list --porcelain | awk '/^worktree / {sub(/^worktree /, ""); print; exit}')
+MAIN=$(git rev-parse --show-toplevel)
 PY="$MAIN/eval/.venv/bin/python"
-X=experiments/moonshot_synthesis
+X="$MAIN/experiments/moonshot_synthesis"
 D=$(mktemp -d)
 "$PY" "$X/verify_lift.py" --out "$D/run"
 "$PY" -m unittest discover -s "$X" -v
@@ -88,7 +88,7 @@ The 32 LOTO controls comprise 20 orphan additions and 12 cosmetic edits. The 12 
 | [LOTO](evidence/loto/holdout.json) | 105 → 149 / 168 (88.69% after) | 10 → 0 | 0/32 |
 | [Memory](evidence/agent_memory/holdout.json) | 31 → 39 / 56 (69.64% after) | 11 → 7 | 0/12 |
 
-The 90% LOTO claim applies to the **full-report repair**, not either held-out fold. A rare survivor footprint discovered in only one fold cannot guide mining for that fold. Reproduce the two-fold measurement with the same environment as above and a clean LOTO `.rl` (e.g. the main worktree benchmark's source):
+The 90% LOTO claim applies to the **full-report repair**, not either held-out fold. A rare survivor footprint discovered in only one fold cannot guide mining for that fold. Reproduce the two-fold measurement with the same environment as above and a clean LOTO `.rl` (e.g. the benchmark source under `eval/out/` in the primary checkout):
 
 ```sh
 PLANT="$MAIN/eval/out/source.rl"
@@ -114,7 +114,7 @@ mutagraph run --store "$D/archive.rl" --checks "$D/trial.json" \
   --spec "$D/agent.jsonl" --ledger "$D/trial.ledger" --report "$D/trial.report.json"
 ```
 
-**For Neon, when packaging on main:** vendor `synth.py` and `motifs.py` together as siblings in `src/mutagraph/`; the relative import already works inside a package. Do **not** package `verify_lift.py`, `replay.py`, evidence files, examples, or tests in the suggestion path. In the new `src/mutagraph/suggest.py` handler:
+**When packaging into `src/mutagraph/`:** vendor `synth.py` and `motifs.py` together as siblings; the relative import already works inside a package. Do **not** package `verify_lift.py`, `replay.py`, evidence files, examples, or tests in the suggestion path. In the new `src/mutagraph/suggest.py` handler:
 
 ```python
 import json

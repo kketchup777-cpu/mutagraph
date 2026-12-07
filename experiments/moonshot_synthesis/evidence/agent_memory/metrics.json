@@ -28,7 +28,7 @@
     "naive_killed": 7,
     "semantic": 56
   },
-  "checks_sha256": "824d4769139e961f48ad1dd373505f1f7377860d1e6f0e3b6e5d4250fb0f4d49",
+  "checks_sha256": "4dc33cba7c16e92cb1e49f485f15a74bbc9f6c127826dd246536247ea74620e6",
   "deck_sha256": "bccfc2253cdd12a7175d0ac8bffeae28edd74d1b730c18efd3b789aa6cb20104",
   "domain": "agent_memory",
   "graph": {
