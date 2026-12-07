@@ -116,7 +116,24 @@ uv run mutagraph suggest --store examples/loto/plant.rl --checks examples/loto/c
 - `--verify` replays the same mutants against the old and the augmented suite on clones. It prints the graph kill rate, unguarded count and equivalent-control false alarms before → after, and exits 4 if any harmless control starts firing.
 - `--max-rules K` keeps the K proposals that cover the most distinct footprints.
 
-On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **155/168** semantic mutants instead of 105/168 (62.5% → 92.3%). It leaves **0** unguarded survivors instead of 10, with **0/32** false alarms. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms. To reproduce the LOTO figure, run `./eval.sh` once, then pass `--spec eval/out/bench_spec.jsonl` instead of `--seed/--n`.
+On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **155/168** semantic mutants instead of 105/168 (62.5% → 92.3%), with **0/32** false alarms. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms.
+
+To reproduce the LOTO figure, run `./eval.sh` once (it writes the fixture, the mutant deck and the frozen suite into `eval/out/`), then:
+
+```bash
+# 1. score the frozen deck against the frozen suite
+uv run mutagraph run --store eval/out/source.rl --checks eval/frozen/checks.json \
+    --spec eval/out/bench_spec.jsonl --ledger /tmp/bench/ledger --report /tmp/bench/report.json
+
+# 2. mine guards from those survivors and replay the same deck against both suites
+uv run mutagraph suggest --store eval/out/source.rl --checks eval/frozen/checks.json \
+    --ledger /tmp/bench/ledger --out /tmp/bench/checks.augmented.json \
+    --verify --spec eval/out/bench_spec.jsonl
+```
+
+The second command prints `graph kill 105/168 (62.50%) → 155/168 (92.26%)` and `equivalent false alarms 0/32`.
+
+**The frozen suite is not `examples/loto/checks.json`.** The benchmark uses its own fixture (`eval/out/source.rl`, three machines with an `EXEMPT_UNDER` clause) and its own 15-check suite, which differs from the quickstart's 14 in two ways: `G1-coverage` also honours `(m)-[:EXEMPT_UNDER]->(:Clause)`, and there is a sixth naive rule, `N6-has-authorized-staff`. That is why the numbers here say 105/168 and 10 unguarded, while the same deck scored against the quickstart suite gives 103/168 and 12. Both suites are shipped; they are just different suites for different jobs.
 
 **Read these numbers carefully.**
 - The proposals are mined from the same mutants they are scored on.
@@ -191,6 +208,8 @@ On that deck (**200 mutants, 168 semantic**):
 EVAL_SEEDS="201 202 203" ./eval.sh   # held-out seeds, same code path
 uv run pytest -q tests
 ```
+
+The held-out run scores **95**, not 100, and that is by design. `readme_claims` compares the six `<!-- claim:... -->` markers above against the summary of *whatever run just happened*. The markers record seeds 101–105; a held-out run produces different numbers (0.7113 / 0.0722 / 5 / 69 / 120 / 97 for 201–203), so that one component scores 0 and everything else stays full marks. Held-out agreement is still 120/120 kills and 120/120 classes, and the graph kill rate on those seeds is *higher* (71.1%), so the headline 62.5% is not cherry-picked.
 
 `smoke_test/run_smoke.sh` separately proves that Relate's persistence works on your machine: a `.rl` file and a directory store are written, reopened in a fresh process, searched after reload, recovered after a hard crash, and protected by the writer lock.
 
