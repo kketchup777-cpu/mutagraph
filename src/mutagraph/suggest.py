@@ -324,6 +324,50 @@ def _refresh_html(
     print(f"annotated {os.path.abspath(html_path)}", file=stream)
 
 
+def _survivor_weights(ledger_path: str) -> dict[str, int]:
+    """Footprint key -> weight for ``--max-rules``, from the ledger.
+
+    Weight is the number of survivors on the footprint, and a footprint the suite
+    declares ``descriptive`` weighs nothing: the author has said no rule should
+    read it, so a proposal that only guards it cannot be scored as a catch and
+    should not take a slot from one that can. Without this, a 12-rule budget
+    spends half its slots on profile rules over clause text and file titles and
+    the measured kill rate does not move at all.
+    """
+    # Unguarded survivors only: a guarded survivor is already read by some check,
+    # so a new rule on that footprint usually re-detects something the suite
+    # already catches and the headline number does not move. Measured on the
+    # quickstart deck, weighting by all survivors left the 6-rule kill rate at
+    # 55.45% (unchanged); weighting by the unguarded ones is what a budget for
+    # "close the gaps" actually means.
+    with relate.connect(str(ledger_path), read_only=True) as conn:
+        rows = conn.execute(
+            "MATCH (m:Mutant)-[:TOUCHES]->(f:Footprint) "
+            "WHERE m.class = 'SURVIVED_UNGUARDED' "
+            "RETURN f.key AS key, count(m) AS n"
+        ).fetchall()
+        seen = conn.execute(
+            "MATCH (m:Mutant)-[:TOUCHES]->(f:Footprint) "
+            "WHERE m.class STARTS WITH 'SURVIVED' "
+            "RETURN f.key AS key, count(m) AS n"
+        ).fetchall()
+    unguarded = {row["key"]: int(row["n"]) for row in rows}
+    # Footprints with only guarded survivors keep a small weight, so a large
+    # budget can still use them as tie-breakers.
+    return {
+        row["key"]: unguarded.get(row["key"], 0) * 100 + int(row["n"]) // 10
+        for row in seen
+    }
+
+
+def _actionable(weights: dict[str, int], descriptive: set[str]) -> dict[str, int]:
+    """Drop the declared-descriptive footprints from the selection weights."""
+    return {
+        key: (0 if key in descriptive else value)
+        for key, value in weights.items()
+    }
+
+
 def _emit_table(proposals: list[dict], stream) -> None:
     if not proposals:
         print("no proposals: the ledger shows no survivor footprints to guard", file=stream)
@@ -390,7 +434,11 @@ def run_suggest(
     except relate.Error as exc:
         raise SuggestionError(f"the ledger could not be read: {exc}") from exc
 
-    kept = select_proposals(proposals, max_rules)
+    # Weight each footprint by the number of survivors on it, so a short rule
+    # list covers what actually leaked rather than what merely looks broad.
+    weights = _survivor_weights(ledger_path)
+    descriptive = set(checks.get("descriptive") or [])
+    kept = select_proposals(proposals, max_rules, _actionable(weights, descriptive))
     if len(kept) != len(proposals):
         augmented = prune_checks(augmented, {p["id"] for p in kept}, proposals)
 

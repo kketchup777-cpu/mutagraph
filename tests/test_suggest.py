@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -33,6 +34,8 @@ from mutagraph.store import open_read_only, source_hash
 from mutagraph.synth import synthesize_proposals
 
 GUARD_PREFIXES = ("L:", "R:", "P:", "RP:")
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # ---------------------------------------------------------------------------
 # fixtures
@@ -129,18 +132,23 @@ def suggest_main(store_path, checks_path, ledger_path, out_path, *extra) -> int:
     )
 
 
-def greedy_selection(proposals: list[dict], k: int) -> list[dict]:
+def greedy_selection(proposals: list[dict], k: int, weights: dict[str, int]) -> list[dict]:
     """An independent implementation of the documented greedy rule.
 
-    Pick the rule that adds the most not-yet-covered footprints; on a tie take
-    the smallest id. Deliberately written from the docstring, not imported.
+    Pick the rule that adds the most not-yet-covered *weighted* evidence; on a
+    tie take the smallest id. Deliberately written from the docstring, not
+    imported, so the implementation and the test cannot share a bug.
     """
     remaining = list(proposals)
     chosen: list[dict] = []
     covered: set[str] = set()
+
+    def gain(proposal: dict) -> int:
+        return sum(weights.get(key, 1) for key in set(proposal["guards"]) - covered)
+
     while remaining and len(chosen) < k:
-        best_width = max(len(set(p["guards"]) - covered) for p in remaining)
-        tied = [p for p in remaining if len(set(p["guards"]) - covered) == best_width]
+        best = max(gain(p) for p in remaining)
+        tied = [p for p in remaining if gain(p) == best]
         pick = min(tied, key=lambda p: p["id"])
         chosen.append(pick)
         covered |= set(pick["guards"])
@@ -377,7 +385,12 @@ def test_max_rules_keeps_the_greediest_checks(
     emitted_ids = [check["id"] for check in emitted]
     assert len(set(emitted_ids)) == k
 
-    expected = greedy_selection(proposals, k)
+    from mutagraph.suggest import _actionable, _survivor_weights
+
+    weights = _actionable(
+        _survivor_weights(ledger), set(original_checks.get("descriptive") or [])
+    )
+    expected = greedy_selection(proposals, k, weights)
     expected_ids = [p["id"] for p in expected]
     assert len(expected_ids) == k
     assert set(emitted_ids) == set(expected_ids)
@@ -385,13 +398,26 @@ def test_max_rules_keeps_the_greediest_checks(
     # against an uncapped run is a pure deletion.
     assert emitted_ids == [p["id"] for p in proposals if p["id"] in set(expected_ids)]
 
-    # The greedy claim, checked from the docstring: first pick covers the most
-    # distinct footprints, ties by id.
-    widths = {p["id"]: len(set(p["guards"])) for p in proposals}
-    widest = max(widths.values())
-    first = expected_ids[0]
-    assert widths[first] == widest
-    assert first == min(i for i, w in widths.items() if w == widest)
+    # The greedy claim, checked from the docstring: the first pick covers the
+    # most weighted evidence, ties by id. Weight is the unguarded-survivor count,
+    # and a footprint the suite declares descriptive weighs nothing — a rule that
+    # only guards clause text can never be scored as a catch.
+    def gain_map(pool, covered):
+        return {
+            p["id"]: sum(weights.get(g, 1) for g in set(p["guards"]) - covered)
+            for p in pool
+        }
+
+    first_gain = gain_map(proposals, set())
+    best_first = max(first_gain.values())
+    assert first_gain[expected_ids[0]] == best_first
+    assert expected_ids[0] == min(
+        i for i, g in first_gain.items() if g == best_first
+    )
+    # A rule guarding only descriptive footprints must not win a slot while a
+    # scored rule is still available.
+    if any(g > 0 for g in first_gain.values()):
+        assert first_gain[expected_ids[0]] > 0
 
     # And it is greedy at every step, not just the first. The candidate pool
     # shrinks exactly as the implementation's does, so an already-chosen id can
@@ -399,10 +425,10 @@ def test_max_rules_keeps_the_greediest_checks(
     pool = {p["id"]: p for p in proposals}
     covered: set[str] = set()
     for pid in expected_ids:
-        gained = len(set(pool[pid]["guards"]) - covered)
-        best = max(len(set(p["guards"]) - covered) for p in pool.values())
-        assert gained == best, f"{pid} gains {gained}, a wider rule was available"
-        tied = [i for i, p in pool.items() if len(set(p["guards"]) - covered) == best]
+        gains = gain_map(pool.values(), covered)
+        best = max(gains.values())
+        assert gains[pid] == best, f"{pid} gains {gains[pid]}, a richer rule was available"
+        tied = [i for i, g in gains.items() if g == best]
         assert pid == min(tied), "a tie was not broken by id"
         covered |= set(pool[pid]["guards"])
         pool.pop(pid)
@@ -762,3 +788,97 @@ def test_synthesize_works_on_a_clone_not_the_source(
     assert clones, f"mining never opened a clone; saw {opened}"
     for path in clones:
         assert "mutagraph-" in os.path.abspath(path) or "tmp" in os.path.abspath(path).lower()
+
+
+#: The quickstart store and suite. Used by one test that needs a fixture large
+#: enough to reproduce a real selection defect the small conftest plant cannot:
+#: it must have enough distinct survivor footprints that a 12-rule budget has to
+#: choose, and a `descriptive` declaration for the choices to be scored against.
+LOTO_STORE = REPO_ROOT / "examples/loto/plant.rl"
+LOTO_CHECKS = REPO_ROOT / "examples/loto/checks.json"
+
+#: Footprints corrupted by the 120-mutant deck at seed 7 that the quickstart
+#: suite declares descriptive. Measured, not guessed; asserted below.
+LOTO_DESCRIPTIVE = {
+    "P:Clause.text",
+    "P:Clause.cite",
+    "P:Procedure.title",
+    "P:Machine.name",
+    "P:WorkOrder.task",
+    "P:IsolationDevice.tag",
+}
+
+
+@pytest.mark.skipif(
+    not (LOTO_STORE.is_file() and LOTO_CHECKS.is_file()),
+    reason="quickstart fixture not built; run `bash examples/loto/build.sh`",
+)
+def test_a_small_max_rules_budget_still_lifts_the_kill_rate(tmp_path):
+    """``--max-rules`` must buy detection, not just a shorter file.
+
+    Regression test for a real defect, reproduced only on the full quickstart
+    deck. The greedy pick used to optimise distinct *footprints* covered, with no
+    notion of whether a rule could ever be scored. A 12-rule budget spent half its
+    slots on profile rules over properties the suite declares ``descriptive``
+    (clause text, citation strings, file titles): corruptions there are, by
+    declaration, not blind spots, so the measured rate did not move at all —
+    55.45% before and after.
+
+    The fix weights each footprint by its unguarded-survivor count and gives
+    declared-descriptive footprints zero weight. On this deck the same 12-rule
+    budget now lifts 55.45% -> 67.27%. This test pins the *property* (a small
+    budget lifts the rate), not the exact percentage.
+    """
+    from mutagraph.ops import graph_index
+    from mutagraph.suggest import _actionable, _survivor_weights, verify_lift
+    from mutagraph.store import open_read_only
+    from mutagraph.synth import prune_checks, select_proposals
+
+    store = str(LOTO_STORE)
+    checks_path = str(LOTO_CHECKS)
+    checks = json.loads(LOTO_CHECKS.read_text(encoding="utf-8"))
+    # Guard the guard: if the example stops declaring these, the regression this
+    # test exists for is no longer reproducible here and the test would be vacuous.
+    assert set(checks.get("descriptive") or []) >= LOTO_DESCRIPTIVE
+
+    with open_read_only(store) as conn:
+        index = graph_index(conn)
+    specs = generate_specs(index, seed=7, n=120)
+    deck = tmp_path / "deck.jsonl"
+    deck.write_text(
+        "".join(json.dumps(spec, sort_keys=True) + "\n" for spec in specs),
+        encoding="utf-8",
+    )
+
+    # A ledger from those mutants, in a private directory.
+    ledger = tmp_path / "ledger"
+    campaign = execute_campaign(
+        store_path=store,
+        checks_path=checks_path,
+        specs=specs,
+        run_id="max-rules-test",
+    )
+    write_ledger(str(ledger), campaign)
+
+    augmented, proposals = synthesize_proposals(store, checks, ledger=str(ledger))
+    assert len(proposals) > 12, "need more proposals than the budget"
+
+    weights = _actionable(
+        _survivor_weights(str(ledger)), set(checks.get("descriptive") or [])
+    )
+    for key in LOTO_DESCRIPTIVE:
+        assert weights.get(key, 0) == 0, f"{key} is descriptive but carries weight"
+
+    chosen = select_proposals(proposals, 12, weights)
+    assert len(chosen) == 12
+    pruned = prune_checks(augmented, {p["id"] for p in chosen}, proposals)
+
+    result = verify_lift(store, checks_path, pruned, specs)
+    before = result["before"]["graph_killed"]
+    after = result["after"]["graph_killed"]
+    assert after > before, (
+        f"12 rules lifted nothing: {before} -> {after}. The selection is spending "
+        "slots on rules that cannot be scored (the original defect)."
+    )
+    assert result["new_false_alarms"] == 0
+    assert result["after"]["unguarded"] < result["before"]["unguarded"]

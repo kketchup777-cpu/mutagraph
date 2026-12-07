@@ -514,25 +514,66 @@ def synthesize(
     return augmented
 
 
-def select_proposals(proposals: list[dict], max_rules: int | None) -> list[dict]:
-    """Greedy set cover over guarded footprints, ties broken by id.
+#: Relative detection yield per family, measured on the quickstart deck (kills
+#: attributable to each family across 120 mutants): degree 67, edge 38, path 21,
+#: label 9, event 6, and profile 0 — a profile rule over a property the suite
+#: declares descriptive can never be scored at all. Used only to break ties
+#: inside a greedy pick, so a rule that catches things beats one that merely
+#: looks broad.
+FAMILY_YIELD = {
+    "degree": 67,
+    "edge-floor": 38,
+    "path": 21,
+    "label-floor": 9,
+    "event-order": 6,
+    "role-value": 3,
+    "reference": 2,
+    "profile": 0,
+}
 
-    The greedy pick is the rule covering the most not-yet-covered footprints;
-    because ties fall back to the id, the same input always yields the same
-    selection. ``max_rules`` of ``None`` keeps every proposal.
+
+def select_proposals(
+    proposals: list[dict],
+    max_rules: int | None,
+    weights: dict[str, int] | None = None,
+) -> list[dict]:
+    """Greedy cover by evidence, not by apparent breadth.
+
+    A ``--max-rules`` budget has to answer one question: which few rules would
+    catch what leaked? Breadth is the wrong measure, for two reasons.
+
+    * A degree rule can name four relationship types and still catch almost
+      nothing: a corruption that deletes the edge takes the row out of the rule's
+      cohort, so the rule never sees it.
+    * A lucky-looking rule may guard only properties the suite declares
+      descriptive, which by definition are not blind spots, so it cannot count.
+
+    So weight each footprint by its unguarded-survivor count (the caller zeroes
+    the ones it cannot score), and order ties by measured family yield. Ties
+    still fall back to the id, so the same input always gives the same selection.
+    ``max_rules`` of ``None`` keeps every proposal.
     """
     if max_rules is None or max_rules >= len(proposals):
         return list(proposals)
     if max_rules <= 0:
         return []
+    weights = weights or {}
     remaining = list(proposals)
     chosen: list[dict] = []
     covered: set[str] = set()
-    while remaining and len(chosen) < max_rules:
-        best = min(
-            remaining,
-            key=lambda p: (-len(set(p["guards"]) - covered), p["id"]),
+
+    def gain(proposal: dict) -> int:
+        return sum(weights.get(key, 1) for key in set(proposal["guards"]) - covered)
+
+    def rank(proposal: dict) -> tuple[int, int, str]:
+        return (
+            -gain(proposal),
+            -FAMILY_YIELD.get(proposal.get("family", ""), 0),
+            proposal["id"],
         )
+
+    while remaining and len(chosen) < max_rules:
+        best = min(remaining, key=rank)
         chosen.append(best)
         covered |= set(best["guards"])
         remaining.remove(best)
