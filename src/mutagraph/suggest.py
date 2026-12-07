@@ -1,0 +1,490 @@
+"""``mutagraph suggest``: mine guard checks from survivor evidence, then verify.
+
+The command is deliberately shaped like the rest of the tool: it reads a ledger
+(never the source store directly), writes a **new** checks file, and proves its
+own claim rather than asserting it. ``--verify`` re-runs the same mutant deck
+twice on private clones — old checks, then augmented checks — and prints the
+before→after numbers. If any equivalent control starts firing after the
+augmentation, the command exits 4: a suite that "catches" a change that changed
+nothing has been overfitted, which is the one failure mode this tool exists to
+make visible.
+
+Nothing here consults an LLM or the network, and the mining input is only
+``(class, op, footprint)`` rows from the ledger graph.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+from typing import Any
+
+import relate
+
+from . import store as store_mod
+from .classify import SURVIVED_UNGUARDED, is_equivalent_spec
+from .ops import SpecError
+from .runner import execute_campaign, load_specs, summarise
+from .synth import (
+    FAMILIES,
+    prune_checks,
+    select_proposals,
+    synthesize_proposals,
+)
+
+__all__ = [
+    "SuggestionError",
+    "run_suggest",
+    "write_suggestions_to_ledger",
+    "verify_lift",
+    "EXIT_OK",
+    "EXIT_USAGE",
+    "EXIT_STORE",
+    "EXIT_FALSE_ALARM",
+]
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_STORE = 3
+EXIT_FALSE_ALARM = 4
+
+
+class SuggestionError(RuntimeError):
+    """The suggestion could not be produced (bad input, refused write)."""
+
+
+# ---------------------------------------------------------------------------
+# ledger write-back
+# ---------------------------------------------------------------------------
+
+
+def write_suggestions_to_ledger(ledger_path: str, proposals: list[dict], run_id: str) -> int:
+    """Record proposals as ``(:Suggestion)-[:GUARDS]->(:Footprint)``.
+
+    Written into the *existing* ledger, which already describes the run the
+    evidence came from, so a plain Cypher query can answer "which footprints do
+    we have proposals for?" without reading the report. Re-running is
+    idempotent: a suggestion is keyed by its check id.
+    """
+    if not proposals:
+        return 0
+    conn = relate.connect(ledger_path)
+    try:
+        rows = [
+            {
+                "id": proposal["id"],
+                "family": proposal["family"],
+                "clause": proposal["clause"],
+                "cypher": proposal["cypher"],
+                "reads": list(proposal["reads"]),
+                "guards": list(proposal["guards"]),
+                "run": run_id,
+            }
+            for proposal in proposals
+        ]
+        conn.execute(
+            "UNWIND $rows AS row MERGE (s:Suggestion {id: row.id}) "
+            "SET s.family = row.family, s.clause = row.clause, s.cypher = row.cypher, "
+            "s.reads = row.reads, s.guards = row.guards, s.run = row.run",
+            {"rows": rows},
+        )
+        conn.execute(
+            "UNWIND $rows AS row MATCH (s:Suggestion {id: row.id}) "
+            "OPTIONAL MATCH (r:Run) WHERE r.id = row.run "
+            "FOREACH (_ IN CASE WHEN r IS NULL THEN [] ELSE [1] END | MERGE (s)-[:FOR_RUN]->(r))",
+            {"rows": rows},
+        )
+        conn.execute(
+            "UNWIND $rows AS row UNWIND row.guards AS key "
+            "MATCH (s:Suggestion {id: row.id}) MERGE (f:Footprint {key: key}) "
+            "MERGE (s)-[:GUARDS]->(f)",
+            {"rows": rows},
+        )
+    finally:
+        conn.close()
+    return len(rows)
+
+
+def suggestions_in_ledger(ledger_path: str) -> list[dict]:
+    """Read proposals back out of a ledger, for the HTML report and tests."""
+    if not os.path.isdir(ledger_path):
+        return []
+    with relate.connect(ledger_path, read_only=True) as conn:
+        try:
+            rows = conn.execute(
+                "MATCH (s:Suggestion) OPTIONAL MATCH (s)-[:GUARDS]->(f:Footprint) "
+                "RETURN s.id AS id, s.family AS family, s.clause AS clause, "
+                "s.cypher AS cypher, collect(DISTINCT f.key) AS guards ORDER BY id"
+            ).fetchall()
+        except relate.Error:
+            # A ledger from an older run simply has no suggestions.
+            return []
+    return [
+        {
+            "id": row["id"],
+            "family": row["family"] or "",
+            "clause": row["clause"] or "",
+            "cypher": row["cypher"] or "",
+            "guards": sorted(row["guards"] or []),
+        }
+        for row in rows
+    ]
+
+
+# ---------------------------------------------------------------------------
+# verification
+# ---------------------------------------------------------------------------
+
+
+def verify_lift(
+    store_path: str,
+    base_checks_path: str,
+    augmented: dict,
+    specs: list[dict],
+    *,
+    workdir: str | None = None,
+) -> dict:
+    """Replay the same deck against old and augmented checks; return the deltas.
+
+    Both runs go through :func:`mutagraph.runner.execute_campaign`, so the
+    comparison uses exactly the numbers a normal run reports. The augmented
+    document is materialised in a temporary file because the runner takes a
+    path, and that file is removed afterwards.
+    """
+    tmp = workdir or tempfile.mkdtemp(prefix="mutagraph-verify-")
+    created_tmp = workdir is None
+    augmented_path = os.path.join(tmp, "augmented.json")
+    try:
+        with open(augmented_path, "w", encoding="utf-8") as fh:
+            json.dump(augmented, fh, indent=1, sort_keys=True)
+            fh.write("\n")
+        before = execute_campaign(
+            store_path=store_path,
+            checks_path=base_checks_path,
+            specs=specs,
+            run_id="suggest-before",
+        )
+        after = execute_campaign(
+            store_path=store_path,
+            checks_path=augmented_path,
+            specs=specs,
+            run_id="suggest-after",
+        )
+    finally:
+        if created_tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    base_summary = summarise(before.mutants, before.suite)
+    aug_summary = summarise(after.mutants, after.suite)
+    base_graph_ids = {c.id for c in before.suite if c.suite == "graph"}
+    aug_graph_ids = {c.id for c in after.suite if c.suite == "graph"}
+
+    def graph_kills(mutants) -> int:
+        return sum(
+            1
+            for mutant in mutants
+            if not mutant.equivalent and set(mutant.killed_by) & aug_graph_ids
+        )
+
+    base_graph = sum(
+        1
+        for mutant in before.mutants
+        if not mutant.equivalent and set(mutant.killed_by) & base_graph_ids
+    )
+    aug_graph = graph_kills(after.mutants)
+    semantic = aug_summary["semantic"] or 1
+
+    equivalent_total = sum(1 for mutant in after.mutants if mutant.equivalent)
+    false_alarms = sum(
+        1
+        for mutant in after.mutants
+        if mutant.equivalent and mutant.killed_by
+    )
+    original_ids = set(before.suite.ids)
+    new_false_alarms = sum(
+        1
+        for mutant in after.mutants
+        if mutant.equivalent
+        and set(mutant.killed_by) - original_ids
+    )
+
+    # Pair trials by id: the deck is identical, so any drift is a real bug.
+    before_by_id = {m.id: m for m in before.mutants}
+    unpaired = [
+        m.id
+        for m in after.mutants
+        if m.id not in before_by_id
+        or before_by_id[m.id].touches != m.touches
+        or before_by_id[m.id].spec != m.spec
+    ]
+
+    return {
+        "before": {
+            "graph_killed": base_graph,
+            "semantic": base_summary["semantic"],
+            "kill_rate_graph": round(base_graph / semantic, 4),
+            "unguarded": base_summary["classes"].get(SURVIVED_UNGUARDED, 0),
+            "equivalent_false_alarm": base_summary["classes"].get(
+                "EQUIVALENT_FALSE_ALARM", 0
+            ),
+            "classes": base_summary["classes"],
+            "checks": len(before.suite),
+        },
+        "after": {
+            "graph_killed": aug_graph,
+            "semantic": aug_summary["semantic"],
+            "kill_rate_graph": round(aug_graph / semantic, 4),
+            "unguarded": aug_summary["classes"].get(SURVIVED_UNGUARDED, 0),
+            "equivalent_false_alarm": aug_summary["classes"].get(
+                "EQUIVALENT_FALSE_ALARM", 0
+            ),
+            "classes": aug_summary["classes"],
+            "checks": len(after.suite),
+        },
+        "equivalent_controls": equivalent_total,
+        "false_alarms_after": false_alarms,
+        "new_false_alarms": new_false_alarms,
+        "unpaired_trials": unpaired,
+        "mutants": len(after.mutants),
+        "source_hash_before": before.store_hash,
+        "source_hash_after": after.store_hash,
+        "median_ms_before": before.median_ms(),
+        "median_ms_after": after.median_ms(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# the command
+# ---------------------------------------------------------------------------
+
+
+def _refresh_html(html_path: str, ledger_path: str, proposals: list[dict], stream) -> None:
+    """Re-render an existing HTML report so its map shows the proposals.
+
+    ``mutagraph run`` writes the report before any suggestion exists, so the
+    annotations can only appear on a second render. The campaign is rebuilt
+    **from the ledger**, not re-run: the ledger is the persisted record of the
+    run, so the re-render cannot invent numbers that were never measured.
+    """
+    from .ledger import campaign_from_ledger
+    from .report import build_report, write_html_report
+
+    if not proposals:
+        return
+    if not os.path.isfile(html_path):
+        print(
+            f"note: {html_path} does not exist yet; pass the same --html to "
+            "`mutagraph run`, then re-run suggest",
+            file=sys.stderr,
+        )
+        return
+    try:
+        campaign = campaign_from_ledger(ledger_path)
+    except Exception as exc:  # noqa: BLE001 - the report is a nicety, not the product
+        print(f"note: could not rebuild the run from {ledger_path}: {exc}", file=sys.stderr)
+        return
+    if not campaign.mutants:
+        print(
+            "note: the ledger holds no mutants; not annotating the report",
+            file=sys.stderr,
+        )
+        return
+    report = build_report(campaign)
+    write_html_report(html_path, campaign, report, proposals)
+    print(f"annotated {os.path.abspath(html_path)}", file=stream)
+
+
+def _emit_table(proposals: list[dict], stream) -> None:
+    if not proposals:
+        print("no proposals: the ledger shows no survivor footprints to guard", file=stream)
+        return
+    widths = (38, 26)
+    header = f"{'new check id':<{widths[0]}} {'guards':<{widths[1]}} cypher"
+    print(header, file=stream)
+    print("-" * (widths[0] + widths[1] + 40), file=stream)
+    for proposal in proposals:
+        guards = ", ".join(proposal["guards"]) or "—"
+        if len(guards) > widths[1] - 1:
+            guards = guards[: widths[1] - 2] + "…"
+        cypher = " ".join(proposal["cypher"].split())
+        if len(cypher) > 72:
+            cypher = cypher[:69] + "…"
+        print(f"{proposal['id']:<{widths[0]}} {guards:<{widths[1]}} {cypher}", file=stream)
+
+
+def run_suggest(
+    *,
+    store_path: str,
+    checks_path: str,
+    ledger_path: str,
+    out_path: str,
+    max_rules: int | None = None,
+    html_path: str | None = None,
+    spec_path: str | None = None,
+    seed: int | None = None,
+    n: int | None = None,
+    as_json: bool = False,
+    stream=None,
+) -> int:
+    """Implement ``mutagraph suggest``. Returns a process exit code."""
+    stream = stream or sys.stdout
+
+    if not os.path.isfile(store_path):
+        raise SuggestionError(f"store not found: {store_path}")
+    if not os.path.isfile(checks_path):
+        raise SuggestionError(f"checks file not found: {checks_path}")
+    if not os.path.isdir(ledger_path):
+        raise SuggestionError(
+            f"ledger not found: {ledger_path} (run `mutagraph run --ledger …` first)"
+        )
+    if os.path.exists(out_path):
+        # Refusing to overwrite is the whole safety property: the output is a
+        # suite a team may copy into CI, so silently replacing it is a footgun.
+        raise SuggestionError(
+            f"refusing to overwrite existing file: {out_path} (choose a new path)"
+        )
+    if not os.path.isdir(os.path.dirname(os.path.abspath(out_path))):
+        raise SuggestionError(
+            f"output directory does not exist: {os.path.dirname(os.path.abspath(out_path))}"
+        )
+
+    with open(checks_path, "r", encoding="utf-8") as fh:
+        checks = json.load(fh)
+
+    try:
+        augmented, proposals = synthesize_proposals(
+            store_path, checks, ledger=ledger_path
+        )
+    except ValueError as exc:
+        raise SuggestionError(str(exc)) from exc
+    except relate.Error as exc:
+        raise SuggestionError(f"the ledger could not be read: {exc}") from exc
+
+    kept = select_proposals(proposals, max_rules)
+    if len(kept) != len(proposals):
+        augmented = prune_checks(augmented, {p["id"] for p in kept}, proposals)
+
+    if proposals and not any(proposal["guards"] for proposal in proposals):
+        # A proposal that guards no survivor footprint cannot be justified by
+        # the evidence it came from; better to say so than to ship rules. In
+        # --json mode this goes to stderr so stdout stays parseable.
+        print(
+            "note: no proposal maps to a declared footprint; nothing to add",
+            file=sys.stderr if as_json else stream,
+        )
+
+    with open(out_path, "x", encoding="utf-8") as fh:
+        json.dump(augmented, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+
+    write_suggestions_to_ledger(ledger_path, kept, run_id="suggest")
+
+    families: dict[str, int] = {}
+    for proposal in kept:
+        families[proposal["family"]] = families.get(proposal["family"], 0) + 1
+
+    document = {
+        "out": os.path.abspath(out_path),
+        "added": len(kept),
+        "proposed": len(proposals),
+        "checks_before": len(checks["checks"]),
+        "checks_after": len(augmented["checks"]),
+        "families": dict(sorted(families.items())),
+        "proposals": [
+            {
+                "id": p["id"],
+                "family": p["family"],
+                "guards": p["guards"],
+                "reads": p["reads"],
+            }
+            for p in kept
+        ],
+    }
+    if not as_json:
+        print(
+            f"{len(kept)} new check(s) from {len(proposals)} proposal(s) · "
+            f"{len(checks['checks'])} → {len(augmented['checks'])} checks · "
+            f"wrote {os.path.abspath(out_path)}",
+            file=stream,
+        )
+        if families:
+            print(
+                "families: "
+                + ", ".join(f"{name}={count}" for name, count in sorted(families.items())),
+                file=stream,
+            )
+        _emit_table(kept, stream)
+
+    if html_path:
+        _refresh_html(html_path, ledger_path, kept, stream)
+
+    if spec_path is None and seed is None:
+        if as_json:
+            print(json.dumps(document, indent=1, sort_keys=True), file=stream)
+        return EXIT_OK
+
+    # ---- verification -----------------------------------------------------
+    try:
+        if spec_path is not None:
+            if not os.path.isfile(spec_path):
+                raise SuggestionError(f"spec file not found: {spec_path}")
+            specs = load_specs(spec_path)
+        else:
+            from .generate import generate_specs
+            from .ops import graph_index
+
+            if not n:
+                raise SuggestionError("--verify with --seed needs --n")
+            with store_mod.open_read_only(store_path) as conn:
+                index = graph_index(conn)
+            specs = generate_specs(index, seed=int(seed), n=int(n))
+    except SpecError as exc:
+        raise SuggestionError(str(exc)) from exc
+    if not specs:
+        raise SuggestionError("no mutants to verify with (empty deck)")
+
+    result = verify_lift(store_path, checks_path, augmented, specs)
+
+    if result["unpaired_trials"]:
+        raise SuggestionError(
+            "the two replay passes did not pair up: "
+            + ", ".join(result["unpaired_trials"][:5])
+        )
+    if result["source_hash_before"] != result["source_hash_after"]:
+        raise SuggestionError("the source store changed during verification")
+
+    before, after = result["before"], result["after"]
+    if as_json:
+        # One document, so `mutagraph suggest --json | jq` works.
+        print(
+            json.dumps({**document, "verify": result}, indent=1, sort_keys=True),
+            file=stream,
+        )
+    else:
+        print("", file=stream)
+        print(
+            f"verify  graph kill {before['graph_killed']}/{before['semantic']} "
+            f"({before['kill_rate_graph'] * 100:.2f}%) "
+            f"→ {after['graph_killed']}/{after['semantic']} "
+            f"({after['kill_rate_graph'] * 100:.2f}%)",
+            file=stream,
+        )
+        print(
+            f"        unguarded {before['unguarded']} → {after['unguarded']} · "
+            f"equivalent false alarms {result['false_alarms_after']}/"
+            f"{result['equivalent_controls']} · "
+            f"median {result['median_ms_before']:.2f} → "
+            f"{result['median_ms_after']:.2f} ms/mutant",
+            file=stream,
+        )
+    if result["new_false_alarms"]:
+        print(
+            f"suggest: {result['new_false_alarms']} equivalent control(s) changed a "
+            f"result after augmentation — the proposals are overfitted, not useful",
+            file=sys.stderr,
+        )
+        return EXIT_FALSE_ALARM
+    return EXIT_OK

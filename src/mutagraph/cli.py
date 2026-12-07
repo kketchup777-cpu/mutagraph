@@ -6,11 +6,14 @@ Three verbs, each usable from a shell script or a CI job:
 
     mutagraph run       --store S --checks C (--spec F | --seed N --n M)
                         --ledger DIR --report JSON [--html HTML]
-    mutagraph survivors --ledger DIR [--unguarded]
+    mutagraph survivors --ledger DIR [--unguarded] [--json]
     mutagraph explain   --ledger DIR --mutant ID
+    mutagraph suggest   --store S.rl --checks C.json --ledger DIR --out NEW.json
+                        [--max-rules K] [--verify (--spec DECK | --seed N --n N)] [--json]
 
 Exit codes: 0 success, 2 bad usage or invalid input, 3 the store/ledger could
-not be read, 4 the check suite is broken (it errors on the clean graph).
+not be read, 4 the check suite is broken on the clean graph (``run``) or an
+equivalent control fires after augmentation (``suggest --verify``).
 """
 
 from __future__ import annotations
@@ -276,6 +279,59 @@ def _row_diff(before: list[str], after: list[str]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# suggest
+# ---------------------------------------------------------------------------
+
+
+def cmd_suggest(args: argparse.Namespace) -> int:
+    from .suggest import (
+        EXIT_FALSE_ALARM,
+        EXIT_STORE,
+        SuggestionError,
+        run_suggest,
+    )
+
+    if args.verify:
+        if bool(args.spec) == bool(args.seed is not None):
+            _err("--verify needs exactly one of --spec DECK or --seed N (with --n M)")
+            return EXIT_USAGE
+        if args.seed is not None and not args.n:
+            _err("--verify --seed needs --n")
+            return EXIT_USAGE
+    elif args.spec or args.seed is not None:
+        _err("--spec/--seed only make sense with --verify")
+        return EXIT_USAGE
+
+    if args.max_rules is not None and args.max_rules < 0:
+        _err("--max-rules must be >= 0")
+        return EXIT_USAGE
+
+    try:
+        return run_suggest(
+            store_path=args.store,
+            checks_path=args.checks,
+            ledger_path=args.ledger,
+            out_path=args.out,
+            max_rules=args.max_rules,
+            html_path=args.html,
+            spec_path=args.spec if args.verify else None,
+            seed=args.seed if args.verify else None,
+            n=args.n if args.verify else None,
+            as_json=args.json,
+        )
+    except SuggestionError as exc:
+        _err(str(exc))
+        return EXIT_USAGE
+    except OSError as exc:
+        _err(f"{type(exc).__name__}: {exc}")
+        return EXIT_STORE
+    except KeyboardInterrupt:  # pragma: no cover - interactive
+        from .suggest import EXIT_OK as _ok
+
+        return _ok
+
+
+# ---------------------------------------------------------------------------
 # parser
 # ---------------------------------------------------------------------------
 
@@ -316,6 +372,39 @@ def build_parser() -> argparse.ArgumentParser:
     expl.add_argument("--ledger", required=True)
     expl.add_argument("--mutant", required=True)
     expl.set_defaults(func=cmd_explain)
+
+    sugg = sub.add_parser(
+        "suggest",
+        help="mine guard checks from survivor evidence; optionally verify the lift",
+        description=(
+            "Mine deterministic Cypher guards from the survivor footprints recorded in a "
+            "ledger, and write the augmented checks document to a NEW file. With --verify, "
+            "replay the same mutant deck against the old and augmented suites."
+        ),
+    )
+    sugg.add_argument("--store", required=True, help="target store; only ever cloned")
+    sugg.add_argument("--checks", required=True, help="the current checks.json (§5.2)")
+    sugg.add_argument("--ledger", required=True, help="ledger from the run to learn from")
+    sugg.add_argument("--out", required=True, help="new augmented checks.json (never overwritten)")
+    sugg.add_argument(
+        "--max-rules",
+        type=int,
+        help="keep at most K proposals, greedily covering the most footprints (ties by id)",
+    )
+    sugg.add_argument(
+        "--verify",
+        action="store_true",
+        help="replay the deck against old vs augmented checks and report the lift",
+    )
+    sugg.add_argument("--spec", help="mutant deck for --verify")
+    sugg.add_argument("--seed", type=int, help="generate the --verify deck from this seed")
+    sugg.add_argument("--n", type=int, help="how many mutants to generate for --verify")
+    sugg.add_argument(
+        "--html",
+        help="existing HTML report to annotate with the proposals (optional)",
+    )
+    sugg.add_argument("--json", action="store_true", help="machine-readable output")
+    sugg.set_defaults(func=cmd_suggest)
 
     return parser
 

@@ -244,6 +244,80 @@ def write_ledger(path: str, campaign) -> str:
     return path
 
 
+def campaign_from_ledger(path: str):
+    """Rebuild an in-memory :class:`~mutagraph.runner.Campaign` from a ledger.
+
+    Used by the HTML re-render, so a report can be regenerated (with suggestion
+    annotations) from the persisted run rather than by running the mutants
+    again. Timing is not recoverable from the ledger and comes back as zeros;
+    everything else — classes, kills, touches, specs, the suite — is what the
+    ledger stored.
+    """
+    from .classify import Check, CheckSuite
+    from .runner import Campaign, MutantResult
+
+    with open_ledger(path) as conn:
+        run = conn.execute(
+            "MATCH (r:Run) RETURN r.id AS id, r.relate_version AS rv, "
+            "r.checks_sha256 AS cs, r.store_hash AS sh"
+        ).fetchall()
+        checks = conn.execute(
+            "MATCH (c:Check) OPTIONAL MATCH (c)-[:READS]->(f:Footprint) "
+            "RETURN c.id AS id, c.suite AS suite, c.clause AS clause, "
+            "c.cypher AS cypher, collect(DISTINCT f.key) AS reads ORDER BY c.id"
+        ).fetchall()
+        mutants = conn.execute(
+            "MATCH (m:Mutant) OPTIONAL MATCH (m)-[:TOUCHES]->(f:Footprint) "
+            "RETURN m.id AS id, m.op AS op, m.class AS class, "
+            "m.equivalent AS equivalent, m.spec_json AS spec_json, "
+            "collect(DISTINCT f.key) AS touches ORDER BY m.id"
+        ).fetchall()
+        kills = conn.execute(
+            "MATCH (m:Mutant)-[:KILLED_BY]->(c:Check) "
+            "RETURN m.id AS id, collect(DISTINCT c.id) AS killed_by"
+        ).fetchall()
+
+    if not run:
+        raise LedgerError(f"{path} holds no :Run node")
+    killed_by: dict[str, list[str]] = {
+        row["id"]: sorted(row["killed_by"] or []) for row in kills
+    }
+    suite = CheckSuite(
+        checks=[
+            Check(
+                id=row["id"],
+                cypher=row["cypher"] or "",
+                suite=row["suite"] or "",
+                clause=row["clause"] or "",
+                reads=tuple(sorted(row["reads"] or [])),
+            )
+            for row in checks
+        ]
+    )
+    results = [
+        MutantResult(
+            id=row["id"],
+            op=row["op"],
+            equivalent=bool(row["equivalent"]),
+            touches=sorted(row["touches"] or []),
+            killed_by=killed_by.get(row["id"], []),
+            cls=row["class"],
+            spec=json.loads(row["spec_json"]),
+        )
+        for row in mutants
+    ]
+    return Campaign(
+        run_id=run[0]["id"],
+        relate_version=run[0]["rv"] or "",
+        checks_sha256=run[0]["cs"] or "",
+        store_hash=run[0]["sh"] or "",
+        clean={},
+        mutants=results,
+        per_mutant_ms=[],
+        suite=suite,
+    )
+
+
 def open_ledger(path: str):
     """Open an existing ledger read-only. Safe to call from another process."""
     if not os.path.isdir(path):

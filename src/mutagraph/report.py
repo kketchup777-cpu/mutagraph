@@ -96,6 +96,8 @@ td.num,th.num{text-align:right;font-family:var(--mono)}
 .gap{color:#f85149;font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.06em}
 .equiv{color:var(--equiv);font-size:10px;letter-spacing:.04em}
 .muted{color:var(--muted);font-size:11px}
+.suggested{color:var(--equiv);font-size:10.5px}
+.suggested .mono{font-size:10.5px}
 .bar{display:inline-block;height:9px;border-radius:2px;vertical-align:middle}
 .ung{background:repeating-linear-gradient(45deg,#f85149,#f85149 4px,#7d1d1a 4px,#7d1d1a 8px)}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
@@ -137,7 +139,7 @@ def _cell_colour(killed: int, mutants: int) -> str:
     return "#7d1d1a"
 
 
-def _render_survivor_map(campaign, report: dict) -> str:
+def _render_survivor_map(campaign, report: dict, suggestions: list[dict] | None = None) -> str:
     """Rows are footprints, columns are checks.
 
     A check-name header wraps and gets truncated by an ellipse, so an
@@ -186,6 +188,11 @@ def _render_survivor_map(campaign, report: dict) -> str:
         f"<span>{html.escape(check.id)}</span></th>"
         for check in campaign.suite
     )
+    by_footprint: dict[str, list[dict]] = {}
+    for proposal in suggestions or []:
+        for key in proposal.get("guards") or []:
+            by_footprint.setdefault(key, []).append(proposal)
+
     rows = []
     for key in ordered:
         readers = readers_of(key)
@@ -212,14 +219,23 @@ def _render_survivor_map(campaign, report: dict) -> str:
                 f"<td class='cell' style='background:{colour}' "
                 f"title='{html.escape(title)}'>{noticed}</td>"
             )
+        proposed = by_footprint.get(key, [])
+        hint = ""
+        if proposed:
+            ids = ", ".join(sorted(p["id"] for p in proposed)[:3])
+            more = "" if len(proposed) <= 3 else f" +{len(proposed) - 3}"
+            hint = (
+                "<br><span class='suggested' title='mutagraph suggest'>"
+                f"→ proposed: <span class='mono'>{html.escape(ids)}{more}</span></span>"
+            )
         if equivalent_only[key]:
             state = "<span class='equiv'>equivalent control</span>"
             row_class = "equivrow"
         elif not readers:
-            state = "<span class='gap'>blind spot</span>"
+            state = f"<span class='gap'>blind spot</span>{hint}"
             row_class = "noguard"
         else:
-            state = f"<span class='muted'>{len(readers)} check(s)</span>"
+            state = f"<span class='muted'>{len(readers)} check(s)</span>{hint}"
             row_class = ""
         rows.append(
             f"<tr class='{row_class}'>"
@@ -328,7 +344,9 @@ def _readers(campaign, touches: Iterable[str]) -> list[str]:
     return sorted({c.id for c in campaign.suite if touched & set(c.reads)})
 
 
-def render_html(campaign, report: dict) -> str:
+def render_html(
+    campaign, report: dict, suggestions: list[dict] | None = None
+) -> str:
     summary = report["summary"]
     classes = summary.get("classes", {})
     total = summary.get("mutants", 0)
@@ -389,7 +407,7 @@ and <b>unguarded</b> if nothing reads it at all. {false_alarms} equivalent
 control(s) were wrongly killed — those are false alarms, not catches.</p>
 
 <h2>Survivor map</h2>
-{_render_survivor_map(campaign, report)}
+{_render_survivor_map(campaign, report, suggestions)}
 
 <h2>Outcomes</h2>
 <div class="scroll"><table><thead><tr><th>class</th><th class="num">mutants</th>
@@ -410,10 +428,16 @@ private clone, every mutation was rolled back.</footer>
 """
 
 
-def write_html_report(path: str, campaign, report: dict | None = None) -> str:
+def write_html_report(
+    path: str,
+    campaign,
+    report: dict | None = None,
+    suggestions: list[dict] | None = None,
+) -> str:
+    """Write the survivor map. ``suggestions`` (from a ledger) annotate rows."""
     report = report or build_report(campaign)
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write(render_html(campaign, report))
+        fh.write(render_html(campaign, report, suggestions))
     return path
