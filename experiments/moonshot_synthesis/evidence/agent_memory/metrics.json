@@ -1,0 +1,66 @@
+{
+  "after": {
+    "checks": 45,
+    "classes": {
+      "EQUIVALENT_OK": 12,
+      "KILLED": 52,
+      "SURVIVED_GUARDED": 4
+    },
+    "graph_killed": 50,
+    "kill_rate_graph": 0.8928571428571429,
+    "kill_rate_naive": 0.125,
+    "mutants": 68,
+    "naive_killed": 7,
+    "semantic": 56
+  },
+  "before": {
+    "checks": 5,
+    "classes": {
+      "EQUIVALENT_OK": 12,
+      "KILLED": 34,
+      "SURVIVED_GUARDED": 11,
+      "SURVIVED_UNGUARDED": 11
+    },
+    "graph_killed": 31,
+    "kill_rate_graph": 0.5535714285714286,
+    "kill_rate_naive": 0.125,
+    "mutants": 68,
+    "naive_killed": 7,
+    "semantic": 56
+  },
+  "checks_sha256": "824d4769139e961f48ad1dd373505f1f7377860d1e6f0e3b6e5d4250fb0f4d49",
+  "deck_sha256": "bccfc2253cdd12a7175d0ac8bffeae28edd74d1b730c18efd3b789aa6cb20104",
+  "domain": "agent_memory",
+  "graph": {
+    "nodes": 32,
+    "relationships": 48
+  },
+  "graph_kills_without_new_floors": 48,
+  "ops": {
+    "ADD_REL": 8,
+    "DEL_NODE": 8,
+    "DEL_REL": 10,
+    "EQ_ADD_NODE": 6,
+    "EQ_SET_COSMETIC": 6,
+    "REDIRECT_REL": 10,
+    "SET_PROP": 12,
+    "SET_REL_PROP": 8
+  },
+  "relate_version": "1.5.0",
+  "rule_families": {
+    "observed:degree": 14,
+    "observed:edge-floor": 7,
+    "observed:event-order": 3,
+    "observed:label-floor": 2,
+    "observed:path": 6,
+    "observed:profile": 8
+  },
+  "source_bytes_unchanged": true,
+  "transitions": {
+    "EQUIVALENT_OK -> EQUIVALENT_OK": 12,
+    "KILLED -> KILLED": 34,
+    "SURVIVED_GUARDED -> KILLED": 11,
+    "SURVIVED_UNGUARDED -> KILLED": 7,
+    "SURVIVED_UNGUARDED -> SURVIVED_GUARDED": 4
+  }
+}

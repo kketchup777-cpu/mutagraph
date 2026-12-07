@@ -1,0 +1,68 @@
+{"id":"am-001","op":"DEL_REL","rid":"hold-maps"}
+{"id":"am-002","op":"DEL_REL","rid":"grant-old-maps"}
+{"id":"am-003","op":"DEL_REL","rid":"record-loop"}
+{"id":"am-004","op":"DEL_REL","rid":"use-weave"}
+{"id":"am-005","op":"DEL_REL","rid":"read-arch"}
+{"id":"am-006","op":"DEL_REL","rid":"cite-tile"}
+{"id":"am-007","op":"DEL_REL","rid":"derive-weave"}
+{"id":"am-008","op":"DEL_REL","rid":"revoke-study"}
+{"id":"am-009","op":"DEL_REL","rid":"shelf-rail"}
+{"id":"am-010","op":"DEL_REL","rid":"cite-card"}
+{"id":"am-011","op":"REDIRECT_REL","rid":"hold-textiles","side":"start","to_uid":"agent-atlas"}
+{"id":"am-012","op":"REDIRECT_REL","rid":"grant-maps","side":"end","to_uid":"scope-events"}
+{"id":"am-013","op":"REDIRECT_REL","rid":"record-tile","side":"start","to_uid":"agent-lantern"}
+{"id":"am-014","op":"REDIRECT_REL","rid":"use-loop","side":"end","to_uid":"scope-study"}
+{"id":"am-015","op":"REDIRECT_REL","rid":"cite-arch","side":"end","to_uid":"src-rail"}
+{"id":"am-016","op":"REDIRECT_REL","rid":"derive-tile","side":"end","to_uid":"ep-arch"}
+{"id":"am-017","op":"REDIRECT_REL","rid":"read-weave","side":"end","to_uid":"src-card"}
+{"id":"am-018","op":"REDIRECT_REL","rid":"shelf-loop","side":"end","to_uid":"scope-textiles"}
+{"id":"am-019","op":"REDIRECT_REL","rid":"revoke-old-maps","side":"end","to_uid":"permit-maps"}
+{"id":"am-020","op":"REDIRECT_REL","rid":"derive-card","side":"start","to_uid":"belief-weave"}
+{"id":"am-021","op":"SET_PROP","uid":"belief-arch","key":"expiresOn","vtype":"date","value":"2026-11-29"}
+{"id":"am-022","op":"SET_PROP","uid":"belief-loop","key":"confidence","vtype":"plain","value":0.71}
+{"id":"am-023","op":"SET_PROP","uid":"belief-weave","key":"confidence","vtype":"plain","value":1.04}
+{"id":"am-024","op":"SET_PROP","uid":"belief-rail","key":"state","vtype":"plain","value":"published"}
+{"id":"am-025","op":"SET_PROP","uid":"belief-tile","key":"assessedOn","vtype":"date","value":"2026-11-01"}
+{"id":"am-026","op":"SET_PROP","uid":"belief-arch","key":"text","vtype":"plain","value":"The winter entrance is through the west arch."}
+{"id":"am-027","op":"SET_PROP","uid":"permit-events","key":"startsOn","vtype":"date","value":"2026-12-01"}
+{"id":"am-028","op":"SET_PROP","uid":"withdraw-study","key":"effectiveOn","vtype":"date","value":"2026-11-03"}
+{"id":"am-029","op":"SET_PROP","uid":"ep-card","key":"observedOn","vtype":"date","value":"2026-11-16"}
+{"id":"am-030","op":"SET_PROP","uid":"scope-maps","key":"collection","vtype":"plain","value":"events"}
+{"id":"am-031","op":"SET_PROP","uid":"src-tile","key":"edition","vtype":"plain","value":"autumn-F"}
+{"id":"am-032","op":"SET_PROP","uid":"belief-card","key":"expiresOn","vtype":"date","value":"2027-11-11"}
+{"id":"am-033","op":"SET_REL_PROP","rid":"grant-maps","key":"expiresOn","vtype":"date","value":"2026-11-20"}
+{"id":"am-034","op":"SET_REL_PROP","rid":"grant-textiles","key":"expiresOn","vtype":"date","value":"2026-11-17"}
+{"id":"am-035","op":"SET_REL_PROP","rid":"grant-study","key":"expiresOn","vtype":"date","value":"2026-11-02"}
+{"id":"am-036","op":"SET_REL_PROP","rid":"grant-old-maps","key":"expiresOn","vtype":"date","value":"2027-10-31"}
+{"id":"am-037","op":"SET_REL_PROP","rid":"cite-arch","key":"confidence","vtype":"plain","value":0.61}
+{"id":"am-038","op":"SET_REL_PROP","rid":"cite-card","key":"confidence","vtype":"plain","value":0.59}
+{"id":"am-039","op":"SET_REL_PROP","rid":"cite-weave","key":"verifiedOn","vtype":"date","value":"2026-11-02"}
+{"id":"am-040","op":"SET_REL_PROP","rid":"cite-loop","key":"verifiedOn","vtype":"date","value":"2027-01-04"}
+{"id":"am-041","op":"ADD_REL","type":"GRANTS_SCOPE","from_uid":"permit-textiles","to_uid":"scope-study","rid":"extra-loan-grant","props":{"expiresOn":"2027-03-31"},"prop_types":{"expiresOn":"date"}}
+{"id":"am-042","op":"ADD_REL","type":"GRANTS_SCOPE","from_uid":"permit-events","to_uid":"scope-maps","rid":"extra-map-grant","props":{"expiresOn":"2026-12-31"},"prop_types":{"expiresOn":"date"}}
+{"id":"am-043","op":"ADD_REL","type":"REVOKES","from_uid":"withdraw-study","to_uid":"permit-textiles","rid":"extra-revocation","props":{},"prop_types":{}}
+{"id":"am-044","op":"ADD_REL","type":"CITES","from_uid":"belief-tile","to_uid":"src-card","rid":"extra-tray-cite","props":{"confidence":0.98,"verifiedOn":"2026-11-22"},"prop_types":{"confidence":"plain","verifiedOn":"date"}}
+{"id":"am-045","op":"ADD_REL","type":"DERIVED_FROM","from_uid":"belief-arch","to_uid":"ep-rail","rid":"extra-entrance-origin","props":{},"prop_types":{}}
+{"id":"am-046","op":"ADD_REL","type":"HOLDS","from_uid":"agent-folio","to_uid":"permit-events","rid":"extra-folio-permit","props":{},"prop_types":{}}
+{"id":"am-047","op":"ADD_REL","type":"USED_SCOPE","from_uid":"ep-loop","to_uid":"scope-textiles","rid":"extra-calendar-scope","props":{},"prop_types":{}}
+{"id":"am-048","op":"ADD_REL","type":"IN_SCOPE","from_uid":"src-card","to_uid":"scope-events","rid":"extra-slip-collection","props":{},"prop_types":{}}
+{"id":"am-049","op":"DEL_NODE","uid":"agent-lantern"}
+{"id":"am-050","op":"DEL_NODE","uid":"permit-study"}
+{"id":"am-051","op":"DEL_NODE","uid":"scope-textiles"}
+{"id":"am-052","op":"DEL_NODE","uid":"withdraw-old-maps"}
+{"id":"am-053","op":"DEL_NODE","uid":"ep-weave"}
+{"id":"am-054","op":"DEL_NODE","uid":"src-arch"}
+{"id":"am-055","op":"DEL_NODE","uid":"belief-tile"}
+{"id":"am-056","op":"DEL_NODE","uid":"src-card"}
+{"id":"am-057","op":"EQ_ADD_NODE","label":"Belief","uid":"draft-belief-key","text":"Unreviewed note about the plinth key. Not published."}
+{"id":"am-058","op":"EQ_ADD_NODE","label":"Source","uid":"draft-source-index","text":"Placeholder for the index card, not yet consulted."}
+{"id":"am-059","op":"EQ_ADD_NODE","label":"Episode","uid":"draft-episode-queue","text":"Queued observation. No tool has been called."}
+{"id":"am-060","op":"EQ_ADD_NODE","label":"Approval","uid":"draft-permit-proof","text":"Draft approval form. No holder or grant."}
+{"id":"am-061","op":"EQ_ADD_NODE","label":"Revocation","uid":"draft-withdrawal","text":"Unsigned withdrawal draft. No approval referenced."}
+{"id":"am-062","op":"EQ_ADD_NODE","label":"ToolScope","uid":"draft-scope-study","text":"Catalogue draft with no tool or collection bound."}
+{"id":"am-063","op":"EQ_SET_COSMETIC","uid":"agent-folio","key":"display_tag","value":"Folio / textile desk"}
+{"id":"am-064","op":"EQ_SET_COSMETIC","uid":"belief-arch","key":"display_tag","value":"Winter entrance (map card)"}
+{"id":"am-065","op":"EQ_SET_COSMETIC","uid":"permit-maps","key":"display_tag","value":"Map desk: winter"}
+{"id":"am-066","op":"EQ_SET_COSMETIC","uid":"src-card","key":"display_tag","value":"Inventory slip E"}
+{"id":"am-067","op":"EQ_SET_COSMETIC","uid":"ep-weave","key":"notes","value":"Filed under loom samples for printing."}
+{"id":"am-068","op":"EQ_SET_COSMETIC","uid":"withdraw-study","key":"notes","value":"Display in the closed-loans tray."}

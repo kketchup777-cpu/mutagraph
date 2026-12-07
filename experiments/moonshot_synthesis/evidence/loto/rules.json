@@ -1,0 +1,767 @@
+[
+  {
+    "clause": "observed:label-floor",
+    "cypher": "MATCH (x:`Clause`) WITH count(x) AS n WHERE n < 8 RETURN n AS v",
+    "id": "S-label-floor-f5c62a15e26d3e16",
+    "reads": [
+      "L:Clause"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } AND (x.`role` IS NULL OR (x.`role` IS NOT NULL AND valueType(x.`role`) <> \"STRING NOT NULL\") OR NOT (x.`role` IN [\"affected\", \"authorized\"])) RETURN x.uid AS v",
+    "id": "S-profile-db66ad6b93ac8474",
+    "reads": [
+      "L:Employee",
+      "P:Employee.role",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:role-value",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } AND EXISTS { (x)<-[:`ASSIGNED_TO`]-() } AND (x.`role` IS NULL OR x.`role` <> \"authorized\") RETURN x.uid AS v",
+    "id": "S-role-value-323180bd61ba295a",
+    "reads": [
+      "L:Employee",
+      "P:Employee.role",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:role-value",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } AND EXISTS { (x)-[:`INSPECTED`]->() } AND (x.`role` IS NULL OR x.`role` <> \"authorized\") RETURN x.uid AS v",
+    "id": "S-role-value-7260f02e2853a26d",
+    "reads": [
+      "L:Employee",
+      "P:Employee.role",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:role-value",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } AND EXISTS { (x)-[:`PERFORMED`]->() } AND (x.`role` IS NULL OR x.`role` <> \"authorized\") RETURN x.uid AS v",
+    "id": "S-role-value-2904290f2b4ecf2c",
+    "reads": [
+      "L:Employee",
+      "P:Employee.role",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:role-value",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } AND EXISTS { (x)-[:`TRAINED_ON`]->() } AND (x.`role` IS NULL OR x.`role` <> \"authorized\") RETURN x.uid AS v",
+    "id": "S-role-value-c2dbfe426154eaef",
+    "reads": [
+      "L:Employee",
+      "P:Employee.role",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:label-floor",
+    "cypher": "MATCH (x:`EnergySource`) WITH count(x) AS n WHERE n < 7 RETURN n AS v",
+    "id": "S-label-floor-77eb37ed12f601f4",
+    "reads": [
+      "L:EnergySource"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Inspection`) WHERE EXISTS { (x)-[:`INSPECTED`|`OF`|`SATISFIES`]-() } AND (x.`date` IS NULL OR (x.`date` IS NOT NULL AND valueType(x.`date`) <> \"DATE NOT NULL\") OR x.`date` < date('2026-02-20') OR x.`date` > date('2026-09-02')) RETURN x.uid AS v",
+    "id": "S-profile-3bbcce7aaffe685e",
+    "reads": [
+      "L:Inspection",
+      "P:Inspection.date",
+      "P:Inspection.uid",
+      "R:INSPECTED",
+      "R:OF",
+      "R:SATISFIES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:label-floor",
+    "cypher": "MATCH (x:`Machine`) WITH count(x) AS n WHERE n < 4 RETURN n AS v",
+    "id": "S-label-floor-ecca27c9c052e8a7",
+    "reads": [
+      "L:Machine"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } AND (x.`cordAndPlug` IS NULL OR (x.`cordAndPlug` IS NOT NULL AND valueType(x.`cordAndPlug`) <> \"BOOLEAN NOT NULL\")) RETURN x.uid AS v",
+    "id": "S-profile-40d7ea7b2d7c822a",
+    "reads": [
+      "L:Machine",
+      "P:Machine.cordAndPlug",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:role-value",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } AND EXISTS { (x)<-[:`COVERS`]-() } AND (x.`cordAndPlug` IS NULL OR x.`cordAndPlug` <> false) RETURN x.uid AS v",
+    "id": "S-role-value-692244b82a13463e",
+    "reads": [
+      "L:Machine",
+      "P:Machine.cordAndPlug",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:role-value",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } AND EXISTS { (x)<-[:`ON`]-() } AND (x.`cordAndPlug` IS NULL OR x.`cordAndPlug` <> false) RETURN x.uid AS v",
+    "id": "S-role-value-d122072b3eadf9cc",
+    "reads": [
+      "L:Machine",
+      "P:Machine.cordAndPlug",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Procedure`) WHERE EXISTS { (x)-[:`COVERS`|`IMPLEMENTS`|`ISOLATES`|`OF`|`TRAINED_ON`|`USES`]-() } AND (x.`revised` IS NULL OR (x.`revised` IS NOT NULL AND valueType(x.`revised`) <> \"DATE NOT NULL\") OR x.`revised` < date('2025-06-01') OR x.`revised` > date('2026-07-01')) RETURN x.uid AS v",
+    "id": "S-profile-2408ab3f81d7f246",
+    "reads": [
+      "L:Procedure",
+      "P:Procedure.revised",
+      "P:Procedure.uid",
+      "R:COVERS",
+      "R:IMPLEMENTS",
+      "R:ISOLATES",
+      "R:OF",
+      "R:TRAINED_ON",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:label-floor",
+    "cypher": "MATCH (x:`WorkOrder`) WITH count(x) AS n WHERE n < 3 RETURN n AS v",
+    "id": "S-label-floor-c12d46ad39019184",
+    "reads": [
+      "L:WorkOrder"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`WorkOrder`) WHERE EXISTS { (x)-[:`ON`|`PERFORMED`|`USES`]-() } AND (x.`date` IS NULL OR (x.`date` IS NOT NULL AND valueType(x.`date`) <> \"DATE NOT NULL\") OR x.`date` < date('2026-11-03') OR x.`date` > date('2026-11-20')) RETURN x.uid AS v",
+    "id": "S-profile-96d63b206dd1f488",
+    "reads": [
+      "L:WorkOrder",
+      "P:WorkOrder.date",
+      "P:WorkOrder.uid",
+      "R:ON",
+      "R:PERFORMED",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`AFFECTED_BY`]->() WITH count(r) AS n WHERE n < 1 RETURN n AS v",
+    "id": "S-edge-floor-40b78450fd77ec80",
+    "reads": [
+      "R:AFFECTED_BY"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } OPTIONAL MATCH (x)-[r:`AFFECTED_BY`]->() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-6145e55dba35c024",
+    "reads": [
+      "L:Employee",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } OPTIONAL MATCH (x)<-[r:`AFFECTED_BY`]-() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-be437ace70c5333c",
+    "reads": [
+      "L:Machine",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`ASSIGNED_TO`]->() WITH count(r) AS n WHERE n < 5 RETURN n AS v",
+    "id": "S-edge-floor-e5ef062e1a621cee",
+    "reads": [
+      "R:ASSIGNED_TO"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Lock`) WHERE EXISTS { (x)-[:`ASSIGNED_TO`|`LOCKED`]-() } OPTIONAL MATCH (x)-[r:`ASSIGNED_TO`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-665a29ef7e61ccde",
+    "reads": [
+      "L:Lock",
+      "P:Lock.uid",
+      "R:ASSIGNED_TO",
+      "R:LOCKED"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } OPTIONAL MATCH (x)<-[r:`ASSIGNED_TO`]-() WITH x, count(r) AS n WHERE n > 2 RETURN x.uid AS v",
+    "id": "S-degree-934cce4b5532a4b6",
+    "reads": [
+      "L:Employee",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`COVERS`]->() WITH count(r) AS n WHERE n < 3 RETURN n AS v",
+    "id": "S-edge-floor-3449ff3e8f562744",
+    "reads": [
+      "R:COVERS"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Procedure`) WHERE EXISTS { (x)-[:`COVERS`|`IMPLEMENTS`|`ISOLATES`|`OF`|`TRAINED_ON`|`USES`]-() } OPTIONAL MATCH (x)-[r:`COVERS`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-8494eeee2f7b4c05",
+    "reads": [
+      "L:Procedure",
+      "P:Procedure.uid",
+      "R:COVERS",
+      "R:IMPLEMENTS",
+      "R:ISOLATES",
+      "R:OF",
+      "R:TRAINED_ON",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } OPTIONAL MATCH (x)<-[r:`COVERS`]-() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-5eebc46e3b8b8667",
+    "reads": [
+      "L:Machine",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`COVERS`]->(b) WHERE NOT EXISTS { MATCH (a)<-[:`USES`]-(m)-[:`ON`]->(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-8e213bd58c2f3e7e",
+    "reads": [
+      "R:COVERS",
+      "R:ON",
+      "R:USES",
+      "RP:COVERS.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`EXEMPT_UNDER`]->() WITH count(r) AS n WHERE n < 1 RETURN n AS v",
+    "id": "S-edge-floor-35fe43598dfd6cca",
+    "reads": [
+      "R:EXEMPT_UNDER"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } OPTIONAL MATCH (x)-[r:`EXEMPT_UNDER`]->() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-d26e1b43c68359a1",
+    "reads": [
+      "L:Machine",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Clause`) WHERE EXISTS { (x)-[:`EXEMPT_UNDER`|`IMPLEMENTS`|`SATISFIES`]-() } OPTIONAL MATCH (x)<-[r:`EXEMPT_UNDER`]-() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-65a9397bb180bbe8",
+    "reads": [
+      "L:Clause",
+      "P:Clause.uid",
+      "R:EXEMPT_UNDER",
+      "R:IMPLEMENTS",
+      "R:SATISFIES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`HAS_SOURCE`]->() WITH count(r) AS n WHERE n < 7 RETURN n AS v",
+    "id": "S-edge-floor-065b1041048f90dc",
+    "reads": [
+      "R:HAS_SOURCE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } OPTIONAL MATCH (x)-[r:`HAS_SOURCE`]->() WITH x, count(r) AS n WHERE n < 1 OR n > 2 RETURN x.uid AS v",
+    "id": "S-degree-276228870becd1a8",
+    "reads": [
+      "L:Machine",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`EnergySource`) WHERE EXISTS { (x)-[:`HAS_SOURCE`|`ISOLATED_BY`]-() } OPTIONAL MATCH (x)<-[r:`HAS_SOURCE`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-71d0ff532645fe98",
+    "reads": [
+      "L:EnergySource",
+      "P:EnergySource.uid",
+      "R:HAS_SOURCE",
+      "R:ISOLATED_BY"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`IMPLEMENTS`]->() WITH count(r) AS n WHERE n < 3 RETURN n AS v",
+    "id": "S-edge-floor-3be5841d3b0b12c8",
+    "reads": [
+      "R:IMPLEMENTS"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Procedure`) WHERE EXISTS { (x)-[:`COVERS`|`IMPLEMENTS`|`ISOLATES`|`OF`|`TRAINED_ON`|`USES`]-() } OPTIONAL MATCH (x)-[r:`IMPLEMENTS`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-ce28b0ecd5d61e95",
+    "reads": [
+      "L:Procedure",
+      "P:Procedure.uid",
+      "R:COVERS",
+      "R:IMPLEMENTS",
+      "R:ISOLATES",
+      "R:OF",
+      "R:TRAINED_ON",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Clause`) WHERE EXISTS { (x)-[:`EXEMPT_UNDER`|`IMPLEMENTS`|`SATISFIES`]-() } OPTIONAL MATCH (x)<-[r:`IMPLEMENTS`]-() WITH x, count(r) AS n WHERE n > 3 RETURN x.uid AS v",
+    "id": "S-degree-bf8c970faec126e3",
+    "reads": [
+      "L:Clause",
+      "P:Clause.uid",
+      "R:EXEMPT_UNDER",
+      "R:IMPLEMENTS",
+      "R:SATISFIES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`INSPECTED`]->() WITH count(r) AS n WHERE n < 3 RETURN n AS v",
+    "id": "S-edge-floor-67423330fe3eaa43",
+    "reads": [
+      "R:INSPECTED"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } OPTIONAL MATCH (x)-[r:`INSPECTED`]->() WITH x, count(r) AS n WHERE n > 2 RETURN x.uid AS v",
+    "id": "S-degree-9efd7968195cb3cb",
+    "reads": [
+      "L:Employee",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Inspection`) WHERE EXISTS { (x)-[:`INSPECTED`|`OF`|`SATISFIES`]-() } OPTIONAL MATCH (x)<-[r:`INSPECTED`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-b7deccba54df2c72",
+    "reads": [
+      "L:Inspection",
+      "P:Inspection.uid",
+      "R:INSPECTED",
+      "R:OF",
+      "R:SATISFIES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`ISOLATED_BY`]->() WITH count(r) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-edge-floor-581ac91913d0c0e1",
+    "reads": [
+      "R:ISOLATED_BY"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`EnergySource`) WHERE EXISTS { (x)-[:`HAS_SOURCE`|`ISOLATED_BY`]-() } OPTIONAL MATCH (x)-[r:`ISOLATED_BY`]->() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-b65a21d3f41ab12c",
+    "reads": [
+      "L:EnergySource",
+      "P:EnergySource.uid",
+      "R:HAS_SOURCE",
+      "R:ISOLATED_BY"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`IsolationDevice`) WHERE EXISTS { (x)-[:`ISOLATED_BY`|`ISOLATES`|`LOCKED`]-() } OPTIONAL MATCH (x)<-[r:`ISOLATED_BY`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-b4e62d6ad100efa3",
+    "reads": [
+      "L:IsolationDevice",
+      "P:IsolationDevice.uid",
+      "R:ISOLATED_BY",
+      "R:ISOLATES",
+      "R:LOCKED"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`ON`]->() WITH count(r) AS n WHERE n < 3 RETURN n AS v",
+    "id": "S-edge-floor-3ba8083821abdee2",
+    "reads": [
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`WorkOrder`) WHERE EXISTS { (x)-[:`ON`|`PERFORMED`|`USES`]-() } OPTIONAL MATCH (x)-[r:`ON`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-d00163016202ff58",
+    "reads": [
+      "L:WorkOrder",
+      "P:WorkOrder.uid",
+      "R:ON",
+      "R:PERFORMED",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } OPTIONAL MATCH (x)<-[r:`ON`]-() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-1b02ce83c20ec778",
+    "reads": [
+      "L:Machine",
+      "P:Machine.uid",
+      "R:AFFECTED_BY",
+      "R:COVERS",
+      "R:EXEMPT_UNDER",
+      "R:HAS_SOURCE",
+      "R:ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`ON`]->(b) WHERE NOT EXISTS { MATCH (a)-[:`USES`]->(m)-[:`COVERS`]->(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-c514c5f71c96e4d7",
+    "reads": [
+      "R:COVERS",
+      "R:ON",
+      "R:USES",
+      "RP:ON.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`PERFORMED`]->() WITH count(r) AS n WHERE n < 4 RETURN n AS v",
+    "id": "S-edge-floor-073d15e5789aa410",
+    "reads": [
+      "R:PERFORMED"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } OPTIONAL MATCH (x)-[r:`PERFORMED`]->() WITH x, count(r) AS n WHERE n > 2 RETURN x.uid AS v",
+    "id": "S-degree-98f621b889c09a68",
+    "reads": [
+      "L:Employee",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`WorkOrder`) WHERE EXISTS { (x)-[:`ON`|`PERFORMED`|`USES`]-() } OPTIONAL MATCH (x)<-[r:`PERFORMED`]-() WITH x, count(r) AS n WHERE n < 1 OR n > 2 RETURN x.uid AS v",
+    "id": "S-degree-78ef7f7bdb9a50f5",
+    "reads": [
+      "L:WorkOrder",
+      "P:WorkOrder.uid",
+      "R:ON",
+      "R:PERFORMED",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`PERFORMED`]->(b) WHERE NOT EXISTS { MATCH (a)-[:`TRAINED_ON`]->(m)<-[:`USES`]-(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-fe80d96acc2d4729",
+    "reads": [
+      "R:PERFORMED",
+      "R:TRAINED_ON",
+      "R:USES",
+      "RP:PERFORMED.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`SATISFIES`]->() WITH count(r) AS n WHERE n < 3 RETURN n AS v",
+    "id": "S-edge-floor-405b88b08a87fbf0",
+    "reads": [
+      "R:SATISFIES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Inspection`) WHERE EXISTS { (x)-[:`INSPECTED`|`OF`|`SATISFIES`]-() } OPTIONAL MATCH (x)-[r:`SATISFIES`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-5e25d32240f0c98d",
+    "reads": [
+      "L:Inspection",
+      "P:Inspection.uid",
+      "R:INSPECTED",
+      "R:OF",
+      "R:SATISFIES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Clause`) WHERE EXISTS { (x)-[:`EXEMPT_UNDER`|`IMPLEMENTS`|`SATISFIES`]-() } OPTIONAL MATCH (x)<-[r:`SATISFIES`]-() WITH x, count(r) AS n WHERE n > 3 RETURN x.uid AS v",
+    "id": "S-degree-d980341259c52f67",
+    "reads": [
+      "L:Clause",
+      "P:Clause.uid",
+      "R:EXEMPT_UNDER",
+      "R:IMPLEMENTS",
+      "R:SATISFIES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`TRAINED_ON`]->() WITH count(r) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-edge-floor-005bbc5857e56d72",
+    "reads": [
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } OPTIONAL MATCH (x)-[r:`TRAINED_ON`]->() WITH x, count(r) AS n WHERE n > 2 RETURN x.uid AS v",
+    "id": "S-degree-8d3e1f037796c89c",
+    "reads": [
+      "L:Employee",
+      "P:Employee.uid",
+      "R:AFFECTED_BY",
+      "R:ASSIGNED_TO",
+      "R:INSPECTED",
+      "R:PERFORMED",
+      "R:TRAINED_ON"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Procedure`) WHERE EXISTS { (x)-[:`COVERS`|`IMPLEMENTS`|`ISOLATES`|`OF`|`TRAINED_ON`|`USES`]-() } OPTIONAL MATCH (x)<-[r:`TRAINED_ON`]-() WITH x, count(r) AS n WHERE n <> 2 RETURN x.uid AS v",
+    "id": "S-degree-225a43980fc1ed80",
+    "reads": [
+      "L:Procedure",
+      "P:Procedure.uid",
+      "R:COVERS",
+      "R:IMPLEMENTS",
+      "R:ISOLATES",
+      "R:OF",
+      "R:TRAINED_ON",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (a)-[r:`TRAINED_ON`]->(b) WHERE (r.`date` IS NULL OR (r.`date` IS NOT NULL AND valueType(r.`date`) <> \"DATE NOT NULL\") OR r.`date` < date('2025-08-20') OR r.`date` > date('2026-08-01')) RETURN r.rid AS v",
+    "id": "S-profile-66703d0bae10eba5",
+    "reads": [
+      "R:TRAINED_ON",
+      "RP:TRAINED_ON.date",
+      "RP:TRAINED_ON.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:event-order",
+    "cypher": "MATCH (a)-[r:`TRAINED_ON`]->(b) WHERE b:`Procedure` AND r.`date` < b.`revised` RETURN r.rid AS v",
+    "id": "S-event-order-bd0b29d99a3486d1",
+    "reads": [
+      "L:Procedure",
+      "P:Procedure.revised",
+      "R:TRAINED_ON",
+      "RP:TRAINED_ON.date",
+      "RP:TRAINED_ON.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`USES`]->() WITH count(r) AS n WHERE n < 3 RETURN n AS v",
+    "id": "S-edge-floor-2c843b853b08b490",
+    "reads": [
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`WorkOrder`) WHERE EXISTS { (x)-[:`ON`|`PERFORMED`|`USES`]-() } OPTIONAL MATCH (x)-[r:`USES`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-ccc81b9542364141",
+    "reads": [
+      "L:WorkOrder",
+      "P:WorkOrder.uid",
+      "R:ON",
+      "R:PERFORMED",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Procedure`) WHERE EXISTS { (x)-[:`COVERS`|`IMPLEMENTS`|`ISOLATES`|`OF`|`TRAINED_ON`|`USES`]-() } OPTIONAL MATCH (x)<-[r:`USES`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-05351bbde182ada2",
+    "reads": [
+      "L:Procedure",
+      "P:Procedure.uid",
+      "R:COVERS",
+      "R:IMPLEMENTS",
+      "R:ISOLATES",
+      "R:OF",
+      "R:TRAINED_ON",
+      "R:USES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`USES`]->(b) WHERE NOT EXISTS { MATCH (a)-[:`ON`]->(m)<-[:`COVERS`]-(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-4272d2094061034f",
+    "reads": [
+      "R:COVERS",
+      "R:ON",
+      "R:USES",
+      "RP:USES.rid"
+    ],
+    "suite": "graph"
+  }
+]
