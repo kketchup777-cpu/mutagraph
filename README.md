@@ -116,7 +116,7 @@ uv run mutagraph suggest --store examples/loto/plant.rl --checks examples/loto/c
 - `--verify` replays the same mutants against the old and the augmented suite on clones. It prints the graph kill rate before → after, then what happened to the blind spots — `blind spots 23 → 0: caught 3 · now read but still missed 20` — then the equivalent-control false alarms. It exits 4 if any harmless control starts firing. Read the middle clause: a blind spot that becomes *read but still missed* gained a rule that looks at it and does not notice the change, which is not a catch.
 - `--max-rules K` keeps the K proposals that cover the most distinct footprints.
 
-On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **155/168** semantic mutants instead of 105/168 (62.5% → 92.3%), with **0/32** false alarms. Of the 10 corruptions nothing originally read, **7 are now caught** and **3 are now read but still missed**: the new rule looks at those three properties and does not notice the specific change, so `unguarded 10 → 0` here means "no longer invisible", not "all caught". The quickstart deck behaves the same way, more sharply: of 23 unguarded, 3 are caught and 20 gain a reader that misses them. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms.
+On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **148/168** semantic mutants instead of 105/168 (62.5% → 88.1%), with **0/32** false alarms. Of the 10 corruptions nothing originally read, **7 are now caught** and **3 are now read but still missed**: the new rule looks at those three properties and does not notice the specific change, so `unguarded 10 → 0` here means "no longer invisible", not "all caught". The quickstart deck behaves the same way, more sharply: of 23 unguarded, 3 are caught and 20 gain a reader that misses them. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms.
 
 To reproduce the LOTO figure, run `./eval.sh` once (it writes the fixture, the mutant deck and the frozen suite into `eval/out/`), then:
 
@@ -131,14 +131,15 @@ uv run mutagraph suggest --store eval/out/source.rl --checks eval/frozen/checks.
     --verify --spec eval/out/bench_spec.jsonl
 ```
 
-The second command prints `graph kill 105/168 (62.50%) → 155/168 (92.26%)` and `equivalent false alarms 0/32`.
+The second command prints `graph kill 105/168 (62.50%) → 148/168 (88.10%)`, `blind spots 10 → 0: caught 7 · now read but still missed 3` and `equivalent false alarms 0/32`.
 
 **The frozen suite is not `examples/loto/checks.json`.** The benchmark uses its own fixture (`eval/out/source.rl`, three machines with an `EXEMPT_UNDER` clause) and its own 15-check suite, which differs from the quickstart's 14 in two ways: `G1-coverage` also honours `(m)-[:EXEMPT_UNDER]->(:Clause)`, and there is a sixth naive rule, `N6-has-authorized-staff`. That is why the numbers here say 105/168 and 10 unguarded, while the same deck scored against the quickstart suite gives 103/168 and 12. Both suites are shipped; they are just different suites for different jobs.
 
 **Read these numbers carefully.**
 - The proposals are mined from the same mutants they are scored on.
-- With a two-fold split (mine from half the mutant IDs, score on the other half), the result is 88.7% on LOTO and 69.6% on agent memory.
-- The full set is large: 60 proposed rules for LOTO and 40 for agent memory. Many are degree, inventory or value-range sentinels. Review them as hypotheses before adopting them; they are not OSHA citations or permission policies.
+- With a two-fold split (mine from half the mutant IDs, score on the other half), the result is 84.5% on LOTO and 69.6% on agent memory. Reproduce it with `python experiments/moonshot_synthesis/crosscheck.py` (see that directory's `REPORT.md` for the two commands).
+- The full set is large: 57 proposed rules for LOTO and 37 for agent memory. Many are degree, inventory or value-range sentinels. Review them as hypotheses before adopting them; they are not OSHA citations or permission policies.
+- No proposed rule only tests for null or type. An earlier build emitted such rules, and they read a footprint without being able to catch a drift (`'RED-0001' -> 'drift-836'` passes a type test), which turned 20 blind spots into "read but missed" and killed none of them. A rule now pins a value: an observed range, an allowed set, or an exact boolean. Where no honest pin exists, `suggest` abstains instead of emitting a rule that cannot work.
 - `--max-rules` keeps a short list.
 
 Both domains have a one-command walkthrough: `bash examples/loto/demo.sh`, `bash examples/agent_memory/demo.sh`.

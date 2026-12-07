@@ -332,24 +332,38 @@ def _property_guards(
         ]
     vals = [v for v in samples if v is not None]
     kind = _scalar_kind(vals)
-    if not vals:
+    if not vals or kind is None:
         return
-    required = len(samples) == len(vals)
-    bad = [f"{field} IS NULL"] if required else []
-    # valueType spelling for datetimes depends on the zone. Do not guess.
-    if kind and kind != "ZONED DATETIME":
-        bad.append(
-            f"({field} IS NOT NULL AND valueType({field}) <> "
-            f"{_literal(kind + ' NOT NULL')})"
-        )
+    # A profile rule must pin *values*, not just presence and type. A
+    # `valueType(...) <> "STRING NOT NULL"` test passes on `'RED-0001' ->
+    # 'drift-836'`, so such a rule reads the footprint and still catches nothing:
+    # on the quickstart deck that turned 20 of 23 blind spots into
+    # SURVIVED_GUARDED and killed none of them. Only emit a predicate that a
+    # realistic drift can actually violate.
     if kind in ("DATE", "INTEGER", "FLOAT") and (
         kind != "FLOAT" or all(map(math.isfinite, vals))
     ):
-        bad.extend([f"{field} < {_literal(min(vals))}", f"{field} > {_literal(max(vals))}"])
+        # An observed range. Any out-of-range write is a genuine change, and a
+        # monotone series (a date, a count) legitimately stays inside it.
+        body = f"{field} < {_literal(min(vals))} OR {field} > {_literal(max(vals))}"
     elif kind == "STRING" and _category(vals):
-        bad.append(f"NOT ({field} IN {_literal(sorted(set(vals)))})")
-    if bad:
-        yield "profile", start + "(" + " OR ".join(bad) + ")" + end, reads
+        # A small, repeated set of values is an enum; pin it.
+        body = f"NOT ({field} IN {_literal(sorted(set(vals)))})"
+    elif kind == "BOOLEAN" and len(set(vals)) == 1:
+        body = f"NOT ({field} = {_literal(vals[0])})"
+    else:
+        # High-cardinality strings (names, serials, prose) have no honest
+        # allowed-set, and a type test proves nothing. Abstain.
+        return
+    # When every observed member has the property, its absence is also a change
+    # worth reporting. It must live *inside* the same parenthesised group as the
+    # value predicate: the query is `... WHERE EXISTS {...} AND <body>`, so a
+    # trailing `OR field IS NULL` would escape the cohort guard and fire on any
+    # disconnected node -- which is exactly what an EQ_ADD_NODE control is.
+    required = len(samples) == len(vals)
+    parts = [body] + ([f"{field} IS NULL"] if required else [])
+    body = "(" + " OR ".join(parts) + ")"
+    yield "profile", start + body + end, reads
 
     if kind == "STRING" and key not in ("uid", "rid"):
         # A consistently resolving reference is more useful than pinning literals.
@@ -419,14 +433,20 @@ def _property_guards(
 
 
 def _mine(
-    graph: Graph, wanted: list[str]
+    graph: Graph, wanted: list[str], descriptive: set[str] | None = None
 ) -> Iterator[tuple[str, str, list[str]]]:
     """Yield ``(family, cypher, reads)`` for each wanted footprint.
 
     Match schema-derived keys rather than parsing dotted names supplied by a
     report: the report says *which* footprint, the graph says what it can mean.
+
+    Footprints the suite declares ``descriptive`` are skipped outright. They are
+    unread on purpose, so a rule that guards one cannot be scored as a catch --
+    and proposing it anyway was how the quickstart ended up with profile rules
+    over clause text and file titles that changed no verdict on any mutant.
     """
-    wanted_set = set(wanted)
+    skip = set(descriptive or ())
+    wanted_set = set(wanted) - skip
     for label in sorted(graph.cohorts):
         cohort = graph.connected(label)
         if f"L:{label}" in wanted_set:
@@ -439,13 +459,15 @@ def _mine(
                 [f"L:{label}"],
             )
         for key in sorted({k for i in cohort for k in graph.props[i]}):
-            if f"P:{label}.{key}" in wanted_set:
+            fp = f"P:{label}.{key}"
+            if fp in wanted_set and fp not in skip:
                 yield from _property_guards(graph, label, key, False)
     for typ, edges in sorted(graph.edges.items()):
         if f"R:{typ}" in wanted_set:
             yield from _structure(graph, typ)
         for key in sorted({k for e in edges for k in e.props}):
-            if f"RP:{typ}.{key}" in wanted_set:
+            fp = f"RP:{typ}.{key}"
+            if fp in wanted_set and fp not in skip:
                 yield from _property_guards(graph, typ, key, True)
 
 
@@ -479,9 +501,11 @@ def synthesize_proposals(
             graph = Graph(conn)
             seen = {check["cypher"] for check in checks["checks"]}
             ids = {check["id"] for check in checks["checks"]}
-            for family, query, reads in _mine(graph, wanted):
+            declared = set((checks.get("descriptive") or ()))
+            for family, query, reads in _mine(graph, wanted, declared):
                 if query in seen:
                     continue
+                guard_keys = sorted(set(reads) & set(wanted))
                 if list(conn.execute(query, params)):
                     raise ValueError(
                         f"candidate {family} contradicts its clean evidence "
@@ -491,7 +515,6 @@ def synthesize_proposals(
                 cid = f"S-{family}-{digest}"
                 if cid in ids:
                     raise ValueError(f"check id collision: {cid}")
-                guard_keys = sorted(set(reads) & set(wanted))
                 check = {
                     "id": cid,
                     "suite": "graph",

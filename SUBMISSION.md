@@ -61,13 +61,13 @@ On the frozen benchmark deck (200 mutants, 168 semantic; an OSHA lockout/tagout 
 
 - **Graph-path rules catch 62.5%.** The nine rules that walk relationships catch 105/168 corruptions. Five naive count rules catch **5.4%**. [README claim markers, verified by `./eval.sh`]
 - **10 corruptions are caught by nothing.** They all touch inspection evidence (`SATISFIES`) or affected-employee links (`AFFECTED_BY`), which are real gaps against §1910.147(c)(6) and (c)(9).
-- **`suggest` lifts the catch rate to 155/168 (92.3%)** with 0/32 false alarms on the equivalent controls. Of the 10 corruptions that were previously invisible, **7 are now caught and 3 are now read but still missed**: `unguarded 10 → 0` means no rule ignores them any more, not that every one is caught. `--verify` prints that split.
+- **`suggest` lifts the catch rate to 148/168 (88.1%)** with 0/32 false alarms on the equivalent controls. Of the 10 corruptions that were previously invisible, **7 are now caught and 3 are now read but still missed**: `unguarded 10 → 0` means no rule ignores them any more, not that every one is caught. `--verify` prints that split.
 - **It works on a second domain.** On a separately written agent-memory graph (agents, tool-permission grants, revocations, beliefs and citations), it raises 31/56 → 50/56 with 0/12 false alarms.
 
 These figures are measured honestly:
 - The proposals are mined from the same mutants they are scored on.
-- On a two-fold held-out split, the lift is 88.7% (LOTO) and 69.6% (agent memory).
-- The full proposal sets are large (60 and 40 rules) and include inventory and degree sentinels that a human should review. `--max-rules` keeps a short list.
+- On a two-fold held-out split, the lift is 84.5% (LOTO) and 69.6% (agent memory).
+- The full proposal sets are large (57 and 37 rules) and include inventory and degree sentinels that a human should review. No rule only tests for null or type: each pins an observed value, or `suggest` abstains. `--max-rules` keeps a short list.
 
 ### Who benefits
 - **Teams shipping graph guard rules:** compliance tooling, agent-memory hygiene, CI/release gates, permit and access checks. Mutagraph gives them a number ("our rules catch 62% of realistic corruption") and a to-do list ("nothing reads inspection evidence").

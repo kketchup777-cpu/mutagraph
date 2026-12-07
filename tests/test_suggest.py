@@ -565,67 +565,77 @@ def test_json_stdout_is_pure_json(
 
 
 def test_equivalent_control_firing_after_augmentation_exits_4(
-    store_path, base_checks, ledger, original_checks, tmp_path, capsys
+    store_path, base_checks, ledger, tmp_path, capsys, monkeypatch
 ):
-    """Real-miner approach, not a hand-built ``augmented`` dict.
+    """The exit-4 gate must fire when augmentation introduces a false alarm.
 
-    The ledger's survivor evidence includes ``P:Procedure.revised``, so mining
-    emits a profile rule that pins that property's observed range. An
-    ``EQ_SET_COSMETIC`` control that rewrites exactly that property changed
-    nothing semantic, so the *new* rule firing on it is overfitting — the one
-    thing ``suggest`` exists to refuse to ship. ``N2`` is absent from this
-    checks file, so the alarm cannot be pre-existing, and nothing here hopes
-    for a lucky seed: the ledger, the deck and the mined guards are all fixed.
+    Historically this test drove the real miner to build an overfitted rule: a
+    profile rule over `P:Procedure.revised` that tested only nullability and type,
+    so a cosmetic string write tripped it. F6 removed that class of rule on
+    purpose, so the miner can no longer manufacture the alarm -- which is the
+    outcome we want, and it means the gate itself is what needs testing.
+
+    So the overfitted check is injected: `synthesize_proposals` is wrapped to
+    append one exact-value assertion that a cosmetic edit can trip, and the whole
+    `run_suggest -> EXIT_FALSE_ALARM` path must then refuse, write no file and
+    leave the ledger untouched.
     """
+    from mutagraph.suggest import EXIT_FALSE_ALARM
+
+    overfitted = {
+        "id": "X-overfitted-exact",
+        "suite": "graph",
+        "clause": "observed:profile",
+        "cypher": (
+            "MATCH (p:Procedure) WHERE p.revised = date('2026-01-15') "
+            "RETURN p.uid AS v"
+        ),
+        "reads": ["L:Procedure", "P:Procedure.revised", "P:Procedure.uid"],
+    }
+    real = suggest_mod.synthesize_proposals
+
+    def with_overfit(store, checks, **kwargs):
+        doc, proposals = real(store, checks, **kwargs)
+        doc = json.loads(json.dumps(doc))
+        doc["checks"].append(overfitted)
+        return doc, proposals + [{**overfitted, "guards": ["P:Procedure.revised"],
+                                  "family": "profile"}]
+
     deck = tmp_path / "eq-deck.jsonl"
-    specs = [
-        {
-            "id": "eq-cosmetic",
-            "op": "EQ_SET_COSMETIC",
-            "uid": "P1",
-            "key": "revised",
-            "value": "2020-01-01",
-        },
-        {"id": "sem-del-rel", "op": "DEL_REL", "rid": "c2"},
-    ]
     deck.write_text(
-        "".join(json.dumps(spec) + "\n" for spec in specs), encoding="utf-8"
+        json.dumps(
+            {
+                "id": "eq-cosmetic",
+                "op": "EQ_SET_COSMETIC",
+                "uid": "P1",
+                "key": "revised",
+                "value": "cosmetic-1",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
     )
 
-    # Mechanism first: the mined document, replayed, introduces the alarm.
-    augmented, proposals = synthesize_proposals(
-        store_path, original_checks, ledger=ledger
-    )
-    assert any("P:Procedure.revised" in p["guards"] for p in proposals)
-    result = suggest_mod.verify_lift(store_path, base_checks, augmented, specs)
+    # Mechanism first: the injected rule really does raise the alarm.
+    checks = json.loads(open(base_checks, encoding="utf-8").read())
+    augmented_doc, _ = with_overfit(store_path, checks, ledger=ledger)
+    specs = [json.loads(line) for line in deck.read_text().splitlines() if line]
+    result = suggest_mod.verify_lift(store_path, base_checks, augmented_doc, specs)
     assert result["before"]["equivalent_false_alarm"] == 0
-    assert result["new_false_alarms"] > 0
-    assert result["after"]["equivalent_false_alarm"] > result["before"][
-        "equivalent_false_alarm"
-    ]
+    assert result["new_false_alarms"] == 1
 
-    # Then the command contract: exit 4, and nothing adoptable left behind.
+    # Then the contract: exit 4, nothing written, ledger untouched.
+    monkeypatch.setattr(suggest_mod, "synthesize_proposals", with_overfit)
     out = tmp_path / "eq-augmented.json"
     before_nodes = count_suggestions(ledger)
     code = suggest_main(
         store_path, base_checks, ledger, out, "--verify", "--spec", str(deck)
     )
     captured = capsys.readouterr()
-
-    assert code == suggest_mod.EXIT_FALSE_ALARM == 4
-    assert "equivalent control" in captured.err
-    # The diagnosis names the new checks as the cause, because the old suite was
-    # clean — otherwise an operator cannot tell overfitting from a pre-existing
-    # false positive.
-    assert "new checks" in captured.err
-    assert not out.exists(), "a rejected augmentation must not write a checks file"
+    assert code == EXIT_FALSE_ALARM == 4
+    assert not out.exists(), "a refused run must not leave a checks file"
     assert count_suggestions(ledger) == before_nodes
-
-
-# ---------------------------------------------------------------------------
-# 10. CLI argument validation
-# ---------------------------------------------------------------------------
-
+    assert "equivalent control" in captured.err
 
 @pytest.mark.parametrize(
     "extra, message",
@@ -932,3 +942,46 @@ def test_verify_says_where_the_blind_spots_went(
         assert f"blind spots {before} \u2192" in text
         assert f"caught {killed}" in text
         assert f"still missed {missed}" in text
+
+
+def test_no_proposed_rule_is_type_only_or_guards_a_descriptive_footprint(
+    store_path, base_checks, ledger
+):
+    """Every proposal must be able to catch something, and stay in its lane.
+
+    Two defects this pins down:
+
+    * A profile rule that only tests `IS NULL` / `valueType(...)` reads a footprint
+      without being able to notice a drift (`'RED-0001' -> 'drift-836'` passes a
+      type test). On the quickstart deck those rules produced zero kills and
+      turned 20 blind spots into "read but still missed".
+    * A rule guarding a footprint the suite declares `descriptive` guards a
+      property nobody wants checked, so it cannot count either.
+    """
+    checks = json.loads(open(base_checks, encoding="utf-8").read())
+    checks["descriptive"] = ["P:Machine.name"]
+    _, proposals = synthesize_proposals(store_path, checks, ledger=ledger)
+    assert proposals, "the fixture must yield proposals for this to mean anything"
+
+    for proposal in proposals:
+        cypher = proposal["cypher"]
+        # No rule relies on a type test as its only teeth.
+        if "valueType(" in cypher:
+            assert any(
+                marker in cypher
+                for marker in (" IN [", " < ", " > ", " = true", " = false")
+            ), f"{proposal['id']} is a type-only test: {cypher}"
+        # A profile rule must pin a value, not merely presence.
+        if proposal["id"].startswith("S-profile"):
+            assert (
+                " IN [" in cypher
+                or "date(" in cypher
+                or " = true" in cypher
+                or " = false" in cypher
+            ), f"{proposal['id']} does not pin a value: {cypher}"
+        # Never guard a declared-descriptive footprint.
+        declared = set(checks["descriptive"])
+        assert not (set(proposal["reads"]) & declared), (
+            f"{proposal['id']} guards a descriptive footprint: "
+            f"{sorted(set(proposal['reads']) & declared)}"
+        )
