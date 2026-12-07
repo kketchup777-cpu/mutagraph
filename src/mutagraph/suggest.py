@@ -20,16 +20,14 @@ import os
 import shutil
 import sys
 import tempfile
-from typing import Any
 
 import relate
 
 from . import store as store_mod
-from .classify import SURVIVED_UNGUARDED, is_equivalent_spec
+from .classify import SURVIVED_UNGUARDED
 from .ops import SpecError
 from .runner import execute_campaign, load_specs, summarise
 from .synth import (
-    FAMILIES,
     prune_checks,
     select_proposals,
     synthesize_proposals,
@@ -261,6 +259,28 @@ def verify_lift(
 # ---------------------------------------------------------------------------
 
 
+def _commit(
+    out_path: str,
+    augmented: dict,
+    ledger_path: str,
+    kept: list[dict],
+    html_path: str | None,
+    stream,
+) -> None:
+    """Write the augmented suite, record the proposals, annotate the report.
+
+    Deliberately last: ``--verify`` can fail the run (exit 4), and a failed
+    verification must not leave a checks file behind that a reader might adopt,
+    nor ledger nodes claiming proposals that were never justified.
+    """
+    with open(out_path, "x", encoding="utf-8") as fh:
+        json.dump(augmented, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    write_suggestions_to_ledger(ledger_path, kept, run_id="suggest")
+    if html_path:
+        _refresh_html(html_path, ledger_path, kept, stream)
+
+
 def _refresh_html(html_path: str, ledger_path: str, proposals: list[dict], stream) -> None:
     """Re-render an existing HTML report so its map shows the proposals.
 
@@ -376,12 +396,6 @@ def run_suggest(
             file=sys.stderr if as_json else stream,
         )
 
-    with open(out_path, "x", encoding="utf-8") as fh:
-        json.dump(augmented, fh, indent=2, ensure_ascii=False)
-        fh.write("\n")
-
-    write_suggestions_to_ledger(ledger_path, kept, run_id="suggest")
-
     families: dict[str, int] = {}
     for proposal in kept:
         families[proposal["family"]] = families.get(proposal["family"], 0) + 1
@@ -418,10 +432,8 @@ def run_suggest(
             )
         _emit_table(kept, stream)
 
-    if html_path:
-        _refresh_html(html_path, ledger_path, kept, stream)
-
     if spec_path is None and seed is None:
+        _commit(out_path, augmented, ledger_path, kept, html_path, stream)
         if as_json:
             print(json.dumps(document, indent=1, sort_keys=True), file=stream)
         return EXIT_OK
@@ -458,11 +470,9 @@ def run_suggest(
 
     before, after = result["before"], result["after"]
     if as_json:
-        # One document, so `mutagraph suggest --json | jq` works.
-        print(
-            json.dumps({**document, "verify": result}, indent=1, sort_keys=True),
-            file=stream,
-        )
+        # Emitted after the gate below; kept here as a single document so
+        # `mutagraph suggest --json | jq` never sees two JSON objects.
+        document["verify"] = result
     else:
         print("", file=stream)
         print(
@@ -480,11 +490,32 @@ def run_suggest(
             f"{result['median_ms_after']:.2f} ms/mutant",
             file=stream,
         )
-    if result["new_false_alarms"]:
+    # The gate is on the after-state, per the command contract: a suite that
+    # fires on a change that changed nothing is not trustworthy, whether the
+    # offending check is old or new. The split below says which, because the
+    # fix differs: a new one is overfitted mining, an old one is a pre-existing
+    # false positive that the proposals merely failed to cure.
+    if result["false_alarms_after"]:
+        introduced = result["new_false_alarms"]
+        if introduced:
+            detail = (
+                f"{introduced} of them introduced by the new checks — "
+                "the proposals are overfitted, not useful"
+            )
+        else:
+            detail = (
+                "all of them pre-existing in the original suite — fix that check "
+                "before adopting the augmented suite"
+            )
         print(
-            f"suggest: {result['new_false_alarms']} equivalent control(s) changed a "
-            f"result after augmentation — the proposals are overfitted, not useful",
+            f"suggest: {result['false_alarms_after']}/"
+            f"{result['equivalent_controls']} equivalent control(s) changed a result "
+            f"after augmentation; {detail}",
             file=sys.stderr,
         )
         return EXIT_FALSE_ALARM
+
+    _commit(out_path, augmented, ledger_path, kept, html_path, stream)
+    if as_json:
+        print(json.dumps(document, indent=1, sort_keys=True), file=stream)
     return EXIT_OK

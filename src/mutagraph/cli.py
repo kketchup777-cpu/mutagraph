@@ -284,12 +284,7 @@ def _row_diff(before: list[str], after: list[str]) -> list[str]:
 
 
 def cmd_suggest(args: argparse.Namespace) -> int:
-    from .suggest import (
-        EXIT_FALSE_ALARM,
-        EXIT_STORE,
-        SuggestionError,
-        run_suggest,
-    )
+    from .suggest import EXIT_STORE, SuggestionError, run_suggest
 
     if args.verify:
         if bool(args.spec) == bool(args.seed is not None):
