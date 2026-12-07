@@ -194,9 +194,25 @@ mutagraph run        --store S --checks C (--spec F | --seed N --n M) --ledger D
 mutagraph survivors  --ledger DIR [--unguarded] [--json]
 mutagraph explain    --ledger DIR --mutant ID
 mutagraph suggest    --store S --checks C --ledger DIR --out NEW.json [--max-rules K] [--verify (--spec F | --seed N --n M)] [--json]
+mutagraph lint-checks CHECKS.json [--store S.rl] [--json]
 ```
 
-`0` ok · `2` bad usage, invalid spec or checks, or refusing to overwrite · `3` store or ledger unreadable · `4` the suite errors on the clean graph, or `--verify` found a new false alarm.
+`0` ok · `2` bad usage, invalid spec or checks, or refusing to overwrite · `3` store or ledger unreadable · `4` the suite errors on the clean graph, `--verify` found a new false alarm, or `lint-checks` found a mismatch.
+
+### Check your own `reads` before trusting the numbers
+
+The whole guarded/unguarded split rests on those declared footprints. A check that walks `R:OF` but does not list it makes a real blind spot invisible, and that is the cheapest way to get a wrong answer out of this tool — so lint the suite first:
+
+```bash
+uv run mutagraph lint-checks examples/loto/checks.json --store examples/loto/plant.rl
+```
+
+It reads each check's Cypher for `(x:Label)`, `[:TYPE]` and `x.prop` (including inline `{key: value}` maps and `[:A|B]` alternation), and reports any footprint the Cypher touches that `reads` omits. With `--store` it also reports a declared key the store has no such thing for, which is almost always a typo and a check that can never fire. It stays quiet when a binding is ambiguous — `(x:A:B)` is not attributed to either label — because a linter that cries wolf gets switched off. Exit `4` on a real mismatch, so it can gate a CI step. The three shipped suites lint clean:
+
+```bash
+uv run mutagraph lint-checks eval/frozen/checks.json
+uv run mutagraph lint-checks examples/agent_memory/checks.json
+```
 
 ## Benchmark: every number here is checked
 

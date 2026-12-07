@@ -14,6 +14,7 @@ CLI stays useful for exploration and for ``relate serve --mcp``.
     mutagraph explain   --ledger DIR --mutant ID
     mutagraph suggest   --store S.rl --checks C.json --ledger DIR --out NEW.json
                         [--max-rules K] [--verify (--spec DECK | --seed N --n N)] [--json]
+    mutagraph lint-checks CHECKS.json [--store S.rl] [--json]
 
 Exit codes: 0 success, 2 bad usage or invalid input, 3 the store/ledger could
 not be read, 4 the check suite is broken on the clean graph (``run``) or an
@@ -390,6 +391,79 @@ def cmd_build_demo(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# lint-checks
+# ---------------------------------------------------------------------------
+
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    from .lint import format_issues, lint_checks_file
+
+    if not os.path.isfile(args.checks):
+        _err(f"checks file not found: {args.checks}")
+        return EXIT_STORE
+
+    store_keys = None
+    if args.store:
+        if not os.path.isfile(args.store):
+            _err(f"store not found: {args.store}")
+            return EXIT_STORE
+        from .store import open_read_only
+        from .synth import Graph
+
+        with open_read_only(args.store) as conn:
+            store_keys = _store_footprints(Graph(conn))
+
+    try:
+        issues = lint_checks_file(args.checks, store_keys=store_keys)
+    except (ValueError, OSError) as exc:
+        _err(str(exc))
+        return EXIT_USAGE
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "checks": args.checks,
+                    "issues": [
+                        {
+                            "check": issue.check_id,
+                            "kind": issue.kind,
+                            "footprint": issue.footprint,
+                            "detail": issue.detail,
+                        }
+                        for issue in issues
+                    ],
+                },
+                indent=1,
+                sort_keys=True,
+            )
+        )
+    else:
+        print(format_issues(issues))
+
+    # Non-zero when there are real mismatches, so this can gate a CI step.
+    # `unused` is advisory and never fails the run.
+    hard = [issue for issue in issues if issue.kind in ("missing", "unknown-store-key")]
+    return EXIT_SUITE if hard else EXIT_OK
+
+
+def _store_footprints(graph) -> set[str]:
+    """Every footprint key the store actually has, for the typo check."""
+    keys: set[str] = set()
+    for label, ids in graph.cohorts.items():
+        keys.add(f"L:{label}")
+        for node in ids:
+            for prop in graph.props[node]:
+                keys.add(f"P:{label}.{prop}")
+    for rel_type, edges in graph.edges.items():
+        keys.add(f"R:{rel_type}")
+        for edge in edges:
+            for prop in edge.props:
+                keys.add(f"RP:{rel_type}.{prop}")
+    return keys
+
+
+# ---------------------------------------------------------------------------
 # suggest
 # ---------------------------------------------------------------------------
 
@@ -528,6 +602,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sugg.add_argument("--json", action="store_true", help="machine-readable output")
     sugg.set_defaults(func=cmd_suggest)
+
+    lint = sub.add_parser(
+        "lint-checks",
+        help="check that each check's declared `reads` matches its Cypher",
+        description=(
+            "Footprints are declared by hand, and the guarded/unguarded split rests "
+            "on that declaration. This reports a label, relationship type or property "
+            "the Cypher touches but `reads` omits -- which would hide a real blind "
+            "spot -- and, given --store, a declared key the store does not contain."
+        ),
+    )
+    lint.add_argument("checks", help="the checks.json to inspect")
+    lint.add_argument(
+        "--store",
+        help="also report declared keys this store does not have (they can never fire)",
+    )
+    lint.add_argument("--json", action="store_true", help="machine-readable output")
+    lint.set_defaults(func=cmd_lint)
 
     return parser
 
