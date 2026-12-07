@@ -113,10 +113,10 @@ uv run mutagraph suggest --store examples/loto/plant.rl --checks examples/loto/c
 - It writes the full augmented check suite to `--out`. It never overwrites an existing file (exit 2).
 - It prints each new check, the footprint it guards and its Cypher.
 - It records each proposal in the ledger as `(:Suggestion)-[:GUARDS]->(:Footprint)`.
-- `--verify` replays the same mutants against the old and the augmented suite on clones. It prints the graph kill rate, unguarded count and equivalent-control false alarms before → after, and exits 4 if any harmless control starts firing.
+- `--verify` replays the same mutants against the old and the augmented suite on clones. It prints the graph kill rate before → after, then what happened to the blind spots — `blind spots 23 → 0: caught 3 · now read but still missed 20` — then the equivalent-control false alarms. It exits 4 if any harmless control starts firing. Read the middle clause: a blind spot that becomes *read but still missed* gained a rule that looks at it and does not notice the change, which is not a catch.
 - `--max-rules K` keeps the K proposals that cover the most distinct footprints.
 
-On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **155/168** semantic mutants instead of 105/168 (62.5% → 92.3%), with **0/32** false alarms. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms.
+On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **155/168** semantic mutants instead of 105/168 (62.5% → 92.3%), with **0/32** false alarms. Of the 10 corruptions nothing originally read, **7 are now caught** and **3 are now read but still missed**: the new rule looks at those three properties and does not notice the specific change, so `unguarded 10 → 0` here means "no longer invisible", not "all caught". The quickstart deck behaves the same way, more sharply: of 23 unguarded, 3 are caught and 20 gain a reader that misses them. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms.
 
 To reproduce the LOTO figure, run `./eval.sh` once (it writes the fixture, the mutant deck and the frozen suite into `eval/out/`), then:
 

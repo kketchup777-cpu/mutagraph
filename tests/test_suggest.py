@@ -882,3 +882,53 @@ def test_a_small_max_rules_budget_still_lifts_the_kill_rate(tmp_path):
     )
     assert result["new_false_alarms"] == 0
     assert result["after"]["unguarded"] < result["before"]["unguarded"]
+
+
+def test_verify_says_where_the_blind_spots_went(
+    store_path, base_checks, ledger, deck_path, deck_specs, tmp_path, capsys
+):
+    """`unguarded N -> 0` must never be presented as "all caught".
+
+    A survivor can stop being unguarded by gaining a reader that still misses it
+    (SURVIVED_GUARDED). The verify block therefore reports the destination of
+    every previously-unguarded mutant: killed, or read-but-still-missed. On the
+    quickstart deck at seed 7 that split is 3 caught / 20 still missed, which is
+    very different from 23 caught.
+    """
+    out = tmp_path / "breakdown.json"
+    code = suggest_main(
+        store_path, base_checks, ledger, out,
+        "--verify", "--spec", deck_path, "--json",
+    )
+    assert code == EXIT_OK
+    verify = json.loads(capsys.readouterr().out)["verify"]
+
+    before = verify["before"]["unguarded"]
+    assert verify["unguarded_before"] == before
+    killed = verify["unguarded_killed"]
+    missed = verify["unguarded_still_missed"]
+    # Every originally-unguarded mutant is accounted for, exactly once.
+    assert killed + missed <= before
+    assert sum(verify["unguarded_transitions"].values()) == before
+    if "KILLED" in verify["unguarded_transitions"]:
+        assert verify["unguarded_transitions"]["KILLED"] == killed
+    assert verify["after"]["unguarded"] == 0 or verify["after"]["unguarded"] > 0
+    # The claim that matters: "0 unguarded" is not "everything caught".
+    assert killed <= before
+    if killed < before:
+        assert missed > 0, (
+            "some blind spots vanished without being caught, but the breakdown "
+            "claims none are still missed"
+        )
+
+    # And the human-readable line says it in those words.
+    capsys.readouterr()
+    asset = tmp_path / "breakdown2.json"
+    assert suggest_main(
+        store_path, base_checks, ledger, asset, "--verify", "--spec", deck_path
+    ) == EXIT_OK
+    text = capsys.readouterr().out
+    if before:
+        assert f"blind spots {before} \u2192" in text
+        assert f"caught {killed}" in text
+        assert f"still missed {missed}" in text

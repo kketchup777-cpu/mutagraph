@@ -209,6 +209,26 @@ def verify_lift(
         and set(mutant.killed_by) - original_ids
     )
 
+    # Where did the blind spots actually go? "unguarded 10 -> 0" is true by
+    # definition and easy to read as "all caught", so trace every mutant that was
+    # unguarded before and say what happened to it. A mutant that merely gained a
+    # reader which still does not notice it (SURVIVED_GUARDED) has not been caught,
+    # and a reader of the summary deserves to see the difference.
+    after_by_id = {m.id: m for m in after.mutants}
+    transitions: dict[str, int] = {}
+    killed_from_unguarded = 0
+    still_missed = 0
+    for mutant in before.mutants:
+        if mutant.cls != SURVIVED_UNGUARDED:
+            continue
+        landed = after_by_id.get(mutant.id)
+        cls_after = landed.cls if landed else "MISSING"
+        transitions[cls_after] = transitions.get(cls_after, 0) + 1
+        if cls_after == "KILLED":
+            killed_from_unguarded += 1
+        elif cls_after in ("SURVIVED_GUARDED", "SURVIVED_UNGUARDED"):
+            still_missed += 1
+
     # Pair trials by id: the deck is identical, so any drift is a real bug.
     before_by_id = {m.id: m for m in before.mutants}
     unpaired = [
@@ -243,6 +263,10 @@ def verify_lift(
             "checks": len(after.suite),
         },
         "equivalent_controls": equivalent_total,
+        "unguarded_before": base_summary["classes"].get(SURVIVED_UNGUARDED, 0),
+        "unguarded_killed": killed_from_unguarded,
+        "unguarded_still_missed": still_missed,
+        "unguarded_transitions": dict(sorted(transitions.items())),
         "false_alarms_after": false_alarms,
         "new_false_alarms": new_false_alarms,
         "unpaired_trials": unpaired,
@@ -595,9 +619,23 @@ def run_suggest(
             f"({after['kill_rate_graph'] * 100:.2f}%)",
             file=stream,
         )
+        ub = result["unguarded_before"]
+        if ub:
+            # Name the outcome, not just the count: 0 unguarded does not mean the
+            # corruption was noticed, and the next line says so.
+            print(
+                f"        blind spots {ub} → {after['unguarded']}: "
+                f"caught {result['unguarded_killed']} · "
+                f"now read but still missed {result['unguarded_still_missed']}",
+                file=stream,
+            )
+        else:
+            print(
+                f"        unguarded {before['unguarded']} → {after['unguarded']}",
+                file=stream,
+            )
         print(
-            f"        unguarded {before['unguarded']} → {after['unguarded']} · "
-            f"equivalent false alarms {result['false_alarms_after']}/"
+            f"        equivalent false alarms {result['false_alarms_after']}/"
             f"{result['equivalent_controls']} · "
             f"median {result['median_ms_before']:.2f} → "
             f"{result['median_ms_after']:.2f} ms/mutant",

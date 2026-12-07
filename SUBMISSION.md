@@ -61,7 +61,7 @@ On the frozen benchmark deck (200 mutants, 168 semantic; an OSHA lockout/tagout 
 
 - **Graph-path rules catch 62.5%.** The nine rules that walk relationships catch 105/168 corruptions. Five naive count rules catch **5.4%**. [README claim markers, verified by `./eval.sh`]
 - **10 corruptions are caught by nothing.** They all touch inspection evidence (`SATISFIES`) or affected-employee links (`AFFECTED_BY`), which are real gaps against §1910.147(c)(6) and (c)(9).
-- **`suggest` lifts the catch rate to 155/168 (92.3%)** with 0 blind spots left and 0/32 false alarms on the equivalent controls.
+- **`suggest` lifts the catch rate to 155/168 (92.3%)** with 0/32 false alarms on the equivalent controls. Of the 10 corruptions that were previously invisible, **7 are now caught and 3 are now read but still missed**: `unguarded 10 → 0` means no rule ignores them any more, not that every one is caught. `--verify` prints that split.
 - **It works on a second domain.** On a separately written agent-memory graph (agents, tool-permission grants, revocations, beliefs and citations), it raises 31/56 → 50/56 with 0/12 false alarms.
 
 These figures are measured honestly:
