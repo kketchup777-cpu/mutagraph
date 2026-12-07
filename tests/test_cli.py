@@ -82,8 +82,11 @@ def test_run_with_seed_writes_report_ledger_and_html(run_result):
 
     with open(run_result["html"], encoding="utf-8") as fh:
         html = fh.read()
-    assert "<title>Mutagraph survivor map" in html
+    assert "<title>Mutation report" in html
     assert "Survivor map" in html
+    # The signature object rendered, with the verdict line built from data.
+    assert "Graph rules caught" in html
+    assert "blind-spot mutants" in html
 
 
 def test_survivors_json_matches_the_report(run_result, capsys):

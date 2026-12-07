@@ -96,11 +96,23 @@ def normalise_rows(rows: Iterable[Any]) -> list[str]:
 
 @dataclass
 class CheckSuite:
-    """The loaded ``checks.json``: params plus the checks, in file order."""
+    """The loaded ``checks.json``: params plus the checks, in file order.
+
+    ``descriptive`` is the optional list of footprint keys the author
+    deliberately does not guard — free text, display labels, serial numbers.
+    Those footprints are still corrupted by mutants, and still reported, but they
+    are excluded from the *unguarded* headline and rendered as "intentionally
+    unread", because counting them as blind spots would inflate the number a
+    reader is meant to act on. An honest declaration, like ``reads``.
+    """
 
     checks: list[Check]
     params: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
+    descriptive: tuple[str, ...] = ()
+
+    def is_descriptive(self, footprint: str) -> bool:
+        return footprint in self.descriptive
 
     def __len__(self) -> int:
         return len(self.checks)
@@ -157,7 +169,24 @@ def load_checks(path: str) -> CheckSuite:
     params = data.get("params") or {}
     if not isinstance(params, dict):
         raise CheckError("params must be an object")
-    return CheckSuite(checks=checks, params=params, raw=data)
+
+    descriptive = data.get("descriptive") or []
+    if not isinstance(descriptive, list) or not all(
+        isinstance(item, str) for item in descriptive
+    ):
+        raise CheckError("descriptive must be an array of footprint-key strings")
+    for item in descriptive:
+        if not item.split(":")[0] in ("L", "R", "P", "RP") or len(item.split(":", 1)) < 2:
+            raise CheckError(
+                f"descriptive entry {item!r} is not a footprint key "
+                "(L:Label, R:TYPE, P:Label.prop, RP:TYPE.prop)"
+            )
+    return CheckSuite(
+        checks=checks,
+        params=params,
+        raw=data,
+        descriptive=tuple(sorted(set(descriptive))),
+    )
 
 
 def run_check(conn, check: Check, params: dict[str, Any] | None = None) -> list[str]:

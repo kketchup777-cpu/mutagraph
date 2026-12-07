@@ -1,61 +1,200 @@
 {
   "_comment": "Quickstart check suite for examples/loto/plant.rl. Each check returns one column `v`; its result is the sorted list of str(v). `reads` declares the footprint (L:Label, R:TYPE, P:Label.prop, RP:TYPE.prop) and is what makes the guarded/unguarded split possible. The graph suite inspects the shape of the facts; the naive suite counts rows — run both and compare their kill rates.",
-  "params": {"asOf": "2026-12-01"},
+  "params": {
+    "asOf": "2026-12-01"
+  },
   "checks": [
-    {"id": "G1-coverage", "suite": "graph", "clause": "CL-c4i",
-     "cypher": "MATCH (m:Machine)-[:HAS_SOURCE]->(:EnergySource) WHERE NOT (m.cordAndPlug = true) AND NOT EXISTS { (:Procedure)-[:COVERS]->(m) } RETURN DISTINCT m.uid AS v",
-     "reads": ["L:Machine", "L:EnergySource", "L:Procedure", "R:HAS_SOURCE", "R:COVERS", "P:Machine.cordAndPlug"]},
-
-    {"id": "G2-isolation", "suite": "graph", "clause": "CL-c4i",
-     "cypher": "MATCH (p:Procedure)-[:COVERS]->(m:Machine)-[:HAS_SOURCE]->(es:EnergySource) WHERE NOT EXISTS { (es)-[:ISOLATED_BY]->(:IsolationDevice)<-[:ISOLATES]-(p) } RETURN DISTINCT p.uid + '/' + es.uid AS v",
-     "reads": ["L:Procedure", "L:Machine", "L:EnergySource", "L:IsolationDevice", "R:COVERS", "R:HAS_SOURCE", "R:ISOLATED_BY", "R:ISOLATES"]},
-
-    {"id": "G3-annual-inspection", "suite": "graph", "clause": "CL-c6i",
-     "cypher": "MATCH (p:Procedure) WHERE NOT EXISTS { (i:Inspection)-[:OF]->(p) WHERE i.date <= date($asOf) AND i.date > date($asOf) - duration({days: 365}) } RETURN p.uid AS v",
-     "reads": ["L:Procedure", "L:Inspection", "R:OF", "P:Inspection.date"]},
-
-    {"id": "G4-inspector-independence", "suite": "graph", "clause": "CL-c6iA",
-     "cypher": "MATCH (e:Employee)-[:INSPECTED]->(i:Inspection)-[:OF]->(p:Procedure) WHERE e.role <> 'authorized' OR EXISTS { (e)-[:PERFORMED]->(:WorkOrder)-[:USES]->(p) } RETURN i.uid AS v UNION MATCH (i:Inspection) WHERE NOT EXISTS { (:Employee)-[:INSPECTED]->(i) } RETURN i.uid AS v",
-     "reads": ["L:Employee", "L:Inspection", "L:Procedure", "L:WorkOrder", "R:INSPECTED", "R:OF", "R:PERFORMED", "R:USES", "P:Employee.role"]},
-
-    {"id": "G5-authorized-retrained", "suite": "graph", "clause": "CL-c8",
-     "cypher": "MATCH (e:Employee)-[:PERFORMED]->(w:WorkOrder)-[:USES]->(p:Procedure) WHERE e.role <> 'authorized' OR NOT EXISTS { (e)-[t:TRAINED_ON]->(p) WHERE t.date >= p.revised AND t.date <= w.date } RETURN w.uid + '/' + e.uid AS v",
-     "reads": ["L:Employee", "L:WorkOrder", "L:Procedure", "R:PERFORMED", "R:USES", "R:TRAINED_ON", "P:Employee.role", "P:Procedure.revised", "P:WorkOrder.date", "RP:TRAINED_ON.date"]},
-
-    {"id": "G6-lock-accountability", "suite": "graph", "clause": "CL-d4i",
-     "cypher": "MATCH (w:WorkOrder)-[:USES]->(:Procedure)-[:ISOLATES]->(d:IsolationDevice) WHERE NOT EXISTS { (l:Lock)-[k:LOCKED]->(d) WHERE k.wo = w.uid AND EXISTS { (l)-[:ASSIGNED_TO]->(:Employee)-[:PERFORMED]->(w) } } RETURN w.uid + '/' + d.uid AS v",
-     "reads": ["L:WorkOrder", "L:Procedure", "L:IsolationDevice", "L:Lock", "L:Employee", "R:USES", "R:ISOLATES", "R:LOCKED", "R:ASSIGNED_TO", "R:PERFORMED", "RP:LOCKED.wo"]},
-
-    {"id": "G7-traceability", "suite": "graph", "clause": "CL-c4i",
-     "cypher": "MATCH (p:Procedure) WHERE NOT EXISTS { (p)-[:IMPLEMENTS]->(:Clause {uid: 'CL-c4i'}) } RETURN p.uid AS v",
-     "reads": ["L:Procedure", "L:Clause", "R:IMPLEMENTS"]},
-
-    {"id": "G8-singular-lock", "suite": "graph", "clause": "CL-d4i",
-     "cypher": "MATCH (l:Lock)-[:ASSIGNED_TO]->(e:Employee) WITH l, count(e) AS n WHERE n > 1 RETURN l.uid AS v",
-     "reads": ["L:Lock", "L:Employee", "R:ASSIGNED_TO"]},
-
-    {"id": "G9-wo-procedure-match", "suite": "graph", "clause": "CL-c4i",
-     "cypher": "MATCH (w:WorkOrder)-[:ON]->(m:Machine) WHERE NOT EXISTS { (w)-[:USES]->(:Procedure)-[:COVERS]->(m) } RETURN w.uid AS v",
-     "reads": ["L:WorkOrder", "L:Machine", "L:Procedure", "R:ON", "R:USES", "R:COVERS"]},
-
-    {"id": "N1-procedure-count", "suite": "naive", "clause": "CL-c4i",
-     "cypher": "MATCH (p:Procedure) WITH count(p) AS np MATCH (m:Machine {cordAndPlug: false}) WITH np, count(m) AS nm RETURN np >= nm AS v",
-     "reads": ["L:Procedure", "L:Machine", "P:Machine.cordAndPlug"]},
-
-    {"id": "N2-inspection-count", "suite": "naive", "clause": "CL-c6i",
-     "cypher": "MATCH (i:Inspection) WITH count(i) AS ni MATCH (p:Procedure) WITH ni, count(p) AS np RETURN ni >= np AS v",
-     "reads": ["L:Inspection", "L:Procedure"]},
-
-    {"id": "N3-wo-has-performer", "suite": "naive", "clause": "CL-c8",
-     "cypher": "MATCH (w:WorkOrder) WHERE NOT EXISTS { (:Employee)-[:PERFORMED]->(w) } RETURN count(w) = 0 AS v",
-     "reads": ["L:WorkOrder", "L:Employee", "R:PERFORMED"]},
-
-    {"id": "N4-lock-count", "suite": "naive", "clause": "CL-d4i",
-     "cypher": "MATCH (l:Lock) WITH count(l) AS nl MATCH (w:WorkOrder) WITH nl, count(w) AS nw RETURN nl >= nw AS v",
-     "reads": ["L:Lock", "L:WorkOrder"]},
-
-    {"id": "N5-procedure-isolates-something", "suite": "naive", "clause": "CL-c4i",
-     "cypher": "MATCH (p:Procedure) WHERE NOT EXISTS { (p)-[:ISOLATES]->() } RETURN count(p) = 0 AS v",
-     "reads": ["L:Procedure", "R:ISOLATES"]}
+    {
+      "id": "G1-coverage",
+      "suite": "graph",
+      "clause": "CL-c4i",
+      "cypher": "MATCH (m:Machine)-[:HAS_SOURCE]->(:EnergySource) WHERE NOT (m.cordAndPlug = true) AND NOT EXISTS { (:Procedure)-[:COVERS]->(m) } RETURN DISTINCT m.uid AS v",
+      "reads": [
+        "L:Machine",
+        "L:EnergySource",
+        "L:Procedure",
+        "R:HAS_SOURCE",
+        "R:COVERS",
+        "P:Machine.cordAndPlug"
+      ]
+    },
+    {
+      "id": "G2-isolation",
+      "suite": "graph",
+      "clause": "CL-c4i",
+      "cypher": "MATCH (p:Procedure)-[:COVERS]->(m:Machine)-[:HAS_SOURCE]->(es:EnergySource) WHERE NOT EXISTS { (es)-[:ISOLATED_BY]->(:IsolationDevice)<-[:ISOLATES]-(p) } RETURN DISTINCT p.uid + '/' + es.uid AS v",
+      "reads": [
+        "L:Procedure",
+        "L:Machine",
+        "L:EnergySource",
+        "L:IsolationDevice",
+        "R:COVERS",
+        "R:HAS_SOURCE",
+        "R:ISOLATED_BY",
+        "R:ISOLATES"
+      ]
+    },
+    {
+      "id": "G3-annual-inspection",
+      "suite": "graph",
+      "clause": "CL-c6i",
+      "cypher": "MATCH (p:Procedure) WHERE NOT EXISTS { (i:Inspection)-[:OF]->(p) WHERE i.date <= date($asOf) AND i.date > date($asOf) - duration({days: 365}) } RETURN p.uid AS v",
+      "reads": [
+        "L:Procedure",
+        "L:Inspection",
+        "R:OF",
+        "P:Inspection.date"
+      ]
+    },
+    {
+      "id": "G4-inspector-independence",
+      "suite": "graph",
+      "clause": "CL-c6iA",
+      "cypher": "MATCH (e:Employee)-[:INSPECTED]->(i:Inspection)-[:OF]->(p:Procedure) WHERE e.role <> 'authorized' OR EXISTS { (e)-[:PERFORMED]->(:WorkOrder)-[:USES]->(p) } RETURN i.uid AS v UNION MATCH (i:Inspection) WHERE NOT EXISTS { (:Employee)-[:INSPECTED]->(i) } RETURN i.uid AS v",
+      "reads": [
+        "L:Employee",
+        "L:Inspection",
+        "L:Procedure",
+        "L:WorkOrder",
+        "R:INSPECTED",
+        "R:OF",
+        "R:PERFORMED",
+        "R:USES",
+        "P:Employee.role"
+      ]
+    },
+    {
+      "id": "G5-authorized-retrained",
+      "suite": "graph",
+      "clause": "CL-c8",
+      "cypher": "MATCH (e:Employee)-[:PERFORMED]->(w:WorkOrder)-[:USES]->(p:Procedure) WHERE e.role <> 'authorized' OR NOT EXISTS { (e)-[t:TRAINED_ON]->(p) WHERE t.date >= p.revised AND t.date <= w.date } RETURN w.uid + '/' + e.uid AS v",
+      "reads": [
+        "L:Employee",
+        "L:WorkOrder",
+        "L:Procedure",
+        "R:PERFORMED",
+        "R:USES",
+        "R:TRAINED_ON",
+        "P:Employee.role",
+        "P:Procedure.revised",
+        "P:WorkOrder.date",
+        "RP:TRAINED_ON.date"
+      ]
+    },
+    {
+      "id": "G6-lock-accountability",
+      "suite": "graph",
+      "clause": "CL-d4i",
+      "cypher": "MATCH (w:WorkOrder)-[:USES]->(:Procedure)-[:ISOLATES]->(d:IsolationDevice) WHERE NOT EXISTS { (l:Lock)-[k:LOCKED]->(d) WHERE k.wo = w.uid AND EXISTS { (l)-[:ASSIGNED_TO]->(:Employee)-[:PERFORMED]->(w) } } RETURN w.uid + '/' + d.uid AS v",
+      "reads": [
+        "L:WorkOrder",
+        "L:Procedure",
+        "L:IsolationDevice",
+        "L:Lock",
+        "L:Employee",
+        "R:USES",
+        "R:ISOLATES",
+        "R:LOCKED",
+        "R:ASSIGNED_TO",
+        "R:PERFORMED",
+        "RP:LOCKED.wo"
+      ]
+    },
+    {
+      "id": "G7-traceability",
+      "suite": "graph",
+      "clause": "CL-c4i",
+      "cypher": "MATCH (p:Procedure) WHERE NOT EXISTS { (p)-[:IMPLEMENTS]->(:Clause {uid: 'CL-c4i'}) } RETURN p.uid AS v",
+      "reads": [
+        "L:Procedure",
+        "L:Clause",
+        "R:IMPLEMENTS"
+      ]
+    },
+    {
+      "id": "G8-singular-lock",
+      "suite": "graph",
+      "clause": "CL-d4i",
+      "cypher": "MATCH (l:Lock)-[:ASSIGNED_TO]->(e:Employee) WITH l, count(e) AS n WHERE n > 1 RETURN l.uid AS v",
+      "reads": [
+        "L:Lock",
+        "L:Employee",
+        "R:ASSIGNED_TO"
+      ]
+    },
+    {
+      "id": "G9-wo-procedure-match",
+      "suite": "graph",
+      "clause": "CL-c4i",
+      "cypher": "MATCH (w:WorkOrder)-[:ON]->(m:Machine) WHERE NOT EXISTS { (w)-[:USES]->(:Procedure)-[:COVERS]->(m) } RETURN w.uid AS v",
+      "reads": [
+        "L:WorkOrder",
+        "L:Machine",
+        "L:Procedure",
+        "R:ON",
+        "R:USES",
+        "R:COVERS"
+      ]
+    },
+    {
+      "id": "N1-procedure-count",
+      "suite": "naive",
+      "clause": "CL-c4i",
+      "cypher": "MATCH (p:Procedure) WITH count(p) AS np MATCH (m:Machine {cordAndPlug: false}) WITH np, count(m) AS nm RETURN np >= nm AS v",
+      "reads": [
+        "L:Procedure",
+        "L:Machine",
+        "P:Machine.cordAndPlug"
+      ]
+    },
+    {
+      "id": "N2-inspection-count",
+      "suite": "naive",
+      "clause": "CL-c6i",
+      "cypher": "MATCH (i:Inspection) WITH count(i) AS ni MATCH (p:Procedure) WITH ni, count(p) AS np RETURN ni >= np AS v",
+      "reads": [
+        "L:Inspection",
+        "L:Procedure"
+      ]
+    },
+    {
+      "id": "N3-wo-has-performer",
+      "suite": "naive",
+      "clause": "CL-c8",
+      "cypher": "MATCH (w:WorkOrder) WHERE NOT EXISTS { (:Employee)-[:PERFORMED]->(w) } RETURN count(w) = 0 AS v",
+      "reads": [
+        "L:WorkOrder",
+        "L:Employee",
+        "R:PERFORMED"
+      ]
+    },
+    {
+      "id": "N4-lock-count",
+      "suite": "naive",
+      "clause": "CL-d4i",
+      "cypher": "MATCH (l:Lock) WITH count(l) AS nl MATCH (w:WorkOrder) WITH nl, count(w) AS nw RETURN nl >= nw AS v",
+      "reads": [
+        "L:Lock",
+        "L:WorkOrder"
+      ]
+    },
+    {
+      "id": "N5-procedure-isolates-something",
+      "suite": "naive",
+      "clause": "CL-c4i",
+      "cypher": "MATCH (p:Procedure) WHERE NOT EXISTS { (p)-[:ISOLATES]->() } RETURN count(p) = 0 AS v",
+      "reads": [
+        "L:Procedure",
+        "R:ISOLATES"
+      ]
+    }
+  ],
+  "descriptive": [
+    "P:Clause.text",
+    "P:Clause.cite",
+    "P:Procedure.title",
+    "P:Machine.name",
+    "P:WorkOrder.task",
+    "P:IsolationDevice.tag"
   ]
 }

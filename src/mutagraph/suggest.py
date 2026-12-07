@@ -266,6 +266,7 @@ def _commit(
     kept: list[dict],
     html_path: str | None,
     stream,
+    html_after: dict | None = None,
 ) -> None:
     """Write the augmented suite, record the proposals, annotate the report.
 
@@ -278,10 +279,16 @@ def _commit(
         fh.write("\n")
     write_suggestions_to_ledger(ledger_path, kept, run_id="suggest")
     if html_path:
-        _refresh_html(html_path, ledger_path, kept, stream)
+        _refresh_html(html_path, ledger_path, kept, stream, html_after)
 
 
-def _refresh_html(html_path: str, ledger_path: str, proposals: list[dict], stream) -> None:
+def _refresh_html(
+    html_path: str,
+    ledger_path: str,
+    proposals: list[dict],
+    stream,
+    after: dict | None = None,
+) -> None:
     """Re-render an existing HTML report so its map shows the proposals.
 
     ``mutagraph run`` writes the report before any suggestion exists, so the
@@ -313,7 +320,7 @@ def _refresh_html(html_path: str, ledger_path: str, proposals: list[dict], strea
         )
         return
     report = build_report(campaign)
-    write_html_report(html_path, campaign, report, proposals)
+    write_html_report(html_path, campaign, report, proposals, after=after)
     print(f"annotated {os.path.abspath(html_path)}", file=stream)
 
 
@@ -469,6 +476,15 @@ def run_suggest(
         raise SuggestionError("the source store changed during verification")
 
     before, after = result["before"], result["after"]
+    # A summary-shaped view of the after-state, so the report renderer can show
+    # before -> after without knowing anything about `suggest`.
+    after_summary = {
+        **after,
+        "classes": after.get("classes", {}),
+        "unguarded_actionable": after.get("unguarded", 0),
+        "survived_unguarded": after.get("unguarded", 0),
+        "survived_descriptive": 0,
+    }
     if as_json:
         # Emitted after the gate below; kept here as a single document so
         # `mutagraph suggest --json | jq` never sees two JSON objects.
@@ -515,7 +531,15 @@ def run_suggest(
         )
         return EXIT_FALSE_ALARM
 
-    _commit(out_path, augmented, ledger_path, kept, html_path, stream)
+    _commit(
+        out_path,
+        augmented,
+        ledger_path,
+        kept,
+        html_path,
+        stream,
+        after_summary,
+    )
     if as_json:
         print(json.dumps(document, indent=1, sort_keys=True), file=stream)
     return EXIT_OK

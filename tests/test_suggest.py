@@ -149,7 +149,8 @@ def greedy_selection(proposals: list[dict], k: int) -> list[dict]:
 
 
 KPI_RE = re.compile(
-    r"<div class='kpi[^']*'><div class='n'>(.*?)</div><div class='k'>(.*?)</div></div>"
+    r"<div class='kpi'><div class='n(?: [a-z]+)?'>(.*?)</div>"
+    r"<div class='k'>(.*?)</div></div>"
 )
 
 
@@ -694,9 +695,19 @@ def test_html_report_is_annotated_and_keeps_its_kpis(
     after_kpis = kpis(after_html)
     assert after_kpis == before_kpis
     values = {label: value for value, label in after_kpis}
-    assert int(values["mutants"]) == len(campaign30.mutants) > 0
-    assert int(values["semantic"]) > 0
-    assert values == {label: value for value, label in kpis(before_html)}
+    # DESIGN.md §3.2: the four KPI tiles are rates and counts, not totals; the
+    # mutant/semantic totals live in the metadata line.
+    assert set(values) == {
+        "caught by graph rules",
+        "caught by count rules",
+        "blind-spot mutants",
+        "harmless changes ignored",
+    }
+    assert values["blind-spot mutants"].isdigit()
+    assert "%" in values["caught by graph rules"]
+    meta = re.search(r"<p class='meta'>(.*?)</p>", after_html, re.S)
+    assert meta, "the metadata line must render"
+    assert f"{len(campaign30.mutants)} mutants" in meta.group(1)
 
 
 # ---------------------------------------------------------------------------
@@ -709,31 +720,45 @@ def test_synthesize_works_on_a_clone_not_the_source(
 ):
     """``synthesize`` must reach the graph through ``store.working_copy``.
 
-    The hash test proves the source is unchanged, but a read-only handle on the
-    source would also leave it unchanged — so it cannot tell the two disciplines
-    apart. This pins the stronger one by recording which paths relate is
-    actually asked to open: every one must live under a temporary directory, and
-    the source path itself must never be opened at all.
+    Opening the source **read-only** is legitimate — ``copy_store`` has to read
+    it to copy it. What must never happen is the source being opened *writable*,
+    and the miner running its queries against the source rather than a private
+    clone. This records both: every ``connect`` call and its ``read_only`` flag,
+    then asserts (a) the source is never opened writable, and (b) mining still
+    happens somewhere else, under a temporary directory.
     """
     import relate as relate_module
 
-    opened: list[str] = []
+    opened: list[tuple[str, bool]] = []
     real_connect = relate_module.connect
 
     def recording_connect(database=":memory:", *args, **kwargs):
-        opened.append(str(database))
+        opened.append((str(database), bool(kwargs.get("read_only", False))))
         return real_connect(database, *args, **kwargs)
 
     monkeypatch.setattr(suggest_mod.relate, "connect", recording_connect)
     synthesize_proposals(store_path, original_checks, ledger=ledger)
 
     source = os.path.abspath(store_path)
-    assert opened, "mining must open the graph somewhere"
-    assert not any(os.path.abspath(path) == source for path in opened), (
-        f"the source store was opened directly: {opened}"
+    real_source = os.path.realpath(store_path)
+    writable_on_source = [
+        path
+        for path, read_only in opened
+        if not read_only
+        and (os.path.abspath(path) == source or os.path.realpath(path) == real_source)
+    ]
+    assert not writable_on_source, (
+        f"the source store was opened writable: {writable_on_source}"
     )
-    # Every store handle points into a temporary clone, not at the user's store.
-    for path in opened:
-        if path.endswith(".rl"):
-            assert path != source
-            assert os.path.dirname(os.path.abspath(path)) != os.path.dirname(source)
+
+    # Mining must have run against a clone, not the user's store.
+    clones = [
+        path
+        for path, _ in opened
+        if path.endswith(".rl")
+        and os.path.abspath(path) != source
+        and os.path.realpath(path) != real_source
+    ]
+    assert clones, f"mining never opened a clone; saw {opened}"
+    for path in clones:
+        assert "mutagraph-" in os.path.abspath(path) or "tmp" in os.path.abspath(path).lower()

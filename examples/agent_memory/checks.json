@@ -1,30 +1,86 @@
 {
-  "params": {"asOf": "2026-12-01", "publishFloor": 0.8},
+  "params": {
+    "asOf": "2026-12-01",
+    "publishFloor": 0.8
+  },
   "checks": [
     {
-      "id": "G1-read-within-grant", "suite": "graph", "clause": "archive/access-at-read-time",
+      "id": "G1-read-within-grant",
+      "suite": "graph",
+      "clause": "archive/access-at-read-time",
       "cypher": "MATCH (e:Episode) WHERE e.kind = 'catalogue-read' AND NOT EXISTS { MATCH (a:Agent)-[:RECORDED]->(e)-[:USED_SCOPE]->(s:ToolScope) MATCH (a)-[:HOLDS]->(p:Approval)-[g:GRANTS_SCOPE]->(s) WHERE p.startsOn <= e.observedOn AND g.expiresOn >= e.observedOn AND NOT EXISTS { MATCH (r:Revocation)-[:REVOKES]->(p) WHERE r.effectiveOn <= e.observedOn } } RETURN e.uid AS v",
-      "reads": ["L:Episode", "L:Agent", "L:ToolScope", "L:Approval", "L:Revocation", "R:RECORDED", "R:USED_SCOPE", "R:HOLDS", "R:GRANTS_SCOPE", "R:REVOKES", "P:Episode.kind", "P:Episode.observedOn", "P:Episode.uid", "P:Approval.startsOn", "P:Revocation.effectiveOn", "RP:GRANTS_SCOPE.expiresOn"]
+      "reads": [
+        "L:Episode",
+        "L:Agent",
+        "L:ToolScope",
+        "L:Approval",
+        "L:Revocation",
+        "R:RECORDED",
+        "R:USED_SCOPE",
+        "R:HOLDS",
+        "R:GRANTS_SCOPE",
+        "R:REVOKES",
+        "P:Episode.kind",
+        "P:Episode.observedOn",
+        "P:Episode.uid",
+        "P:Approval.startsOn",
+        "P:Revocation.effectiveOn",
+        "RP:GRANTS_SCOPE.expiresOn"
+      ]
     },
     {
-      "id": "G2-published-evidence", "suite": "graph", "clause": "archive/traceable-citation",
+      "id": "G2-published-evidence",
+      "suite": "graph",
+      "clause": "archive/traceable-citation",
       "cypher": "MATCH (b:Belief) WHERE b.state = 'published' AND NOT EXISTS { MATCH (b)-[:DERIVED_FROM]->(:Episode)-[:CONSULTED]->(s:Source)<-[:CITES]-(b) } RETURN b.uid AS v",
-      "reads": ["L:Belief", "L:Episode", "L:Source", "R:DERIVED_FROM", "R:CONSULTED", "R:CITES", "P:Belief.state", "P:Belief.uid"]
+      "reads": [
+        "L:Belief",
+        "L:Episode",
+        "L:Source",
+        "R:DERIVED_FROM",
+        "R:CONSULTED",
+        "R:CITES",
+        "P:Belief.state",
+        "P:Belief.uid"
+      ]
     },
     {
-      "id": "G3-recall-window", "suite": "graph", "clause": "archive/recall-quality",
+      "id": "G3-recall-window",
+      "suite": "graph",
+      "clause": "archive/recall-quality",
       "cypher": "MATCH (b:Belief) WHERE b.state = 'published' AND (b.confidence IS NULL OR b.confidence < $publishFloor OR b.confidence > 1.0 OR b.expiresOn IS NULL OR b.expiresOn < date($asOf)) RETURN b.uid AS v",
-      "reads": ["L:Belief", "P:Belief.state", "P:Belief.confidence", "P:Belief.expiresOn", "P:Belief.uid"]
+      "reads": [
+        "L:Belief",
+        "P:Belief.state",
+        "P:Belief.confidence",
+        "P:Belief.expiresOn",
+        "P:Belief.uid"
+      ]
     },
     {
-      "id": "N1-published-count", "suite": "naive", "clause": "archive/published-inventory",
+      "id": "N1-published-count",
+      "suite": "naive",
+      "clause": "archive/published-inventory",
       "cypher": "MATCH (b:Belief) WHERE b.state = 'published' RETURN count(b) AS v",
-      "reads": ["L:Belief", "P:Belief.state"]
+      "reads": [
+        "L:Belief",
+        "P:Belief.state"
+      ]
     },
     {
-      "id": "N2-grant-count", "suite": "naive", "clause": "archive/grant-inventory",
+      "id": "N2-grant-count",
+      "suite": "naive",
+      "clause": "archive/grant-inventory",
       "cypher": "MATCH (:Approval)-[g:GRANTS_SCOPE]->(:ToolScope) RETURN count(g) AS v",
-      "reads": ["L:Approval", "R:GRANTS_SCOPE", "L:ToolScope"]
+      "reads": [
+        "L:Approval",
+        "R:GRANTS_SCOPE",
+        "L:ToolScope"
+      ]
     }
+  ],
+  "descriptive": [
+    "P:Belief.text",
+    "P:Source.edition"
   ]
 }

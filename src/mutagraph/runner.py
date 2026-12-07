@@ -168,6 +168,16 @@ def summarise(mutants: Sequence[MutantResult], suite: CheckSuite) -> dict:
     graph_kills = sum(1 for m in semantic if killed_by(m, graph_ids))
     naive_kills = sum(1 for m in semantic if killed_by(m, naive_ids))
     other_kills = sum(1 for m in semantic if killed_by(m, other_ids))
+
+    # A survivor on a footprint the author declared descriptive is not a blind
+    # spot: nothing reads it on purpose. Report both numbers so the distinction
+    # stays visible rather than being silently folded into one headline.
+    descriptive = set(suite.descriptive)
+    declared = [
+        m
+        for m in mutants
+        if m.cls == "SURVIVED_UNGUARDED" and descriptive & set(m.touches)
+    ]
     return {
         "mutants": len(mutants),
         "semantic": len(semantic),
@@ -177,6 +187,9 @@ def summarise(mutants: Sequence[MutantResult], suite: CheckSuite) -> dict:
         "graph_kills": graph_kills,
         "naive_kills": naive_kills,
         "untagged_kills": other_kills,
+        "survived_unguarded": classes.get("SURVIVED_UNGUARDED", 0),
+        "survived_descriptive": len(declared),
+        "unguarded_actionable": classes.get("SURVIVED_UNGUARDED", 0) - len(declared),
     }
 
 
