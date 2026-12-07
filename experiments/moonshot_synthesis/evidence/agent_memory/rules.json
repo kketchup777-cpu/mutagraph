@@ -1,0 +1,474 @@
+[
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`assessedOn` IS NULL OR (x.`assessedOn` IS NOT NULL AND valueType(x.`assessedOn`) <> \"DATE NOT NULL\") OR x.`assessedOn` < date('2026-10-20') OR x.`assessedOn` > date('2026-11-23')) RETURN x.uid AS v",
+    "id": "S-profile-ab666f8be9c4d0a0",
+    "reads": [
+      "L:Belief",
+      "P:Belief.assessedOn",
+      "P:Belief.uid",
+      "R:CITES",
+      "R:DERIVED_FROM"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`expiresOn` IS NULL OR (x.`expiresOn` IS NOT NULL AND valueType(x.`expiresOn`) <> \"DATE NOT NULL\") OR x.`expiresOn` < date('2026-10-27') OR x.`expiresOn` > date('2027-03-31')) RETURN x.uid AS v",
+    "id": "S-profile-2ae5e8269ce36394",
+    "reads": [
+      "L:Belief",
+      "P:Belief.expiresOn",
+      "P:Belief.uid",
+      "R:CITES",
+      "R:DERIVED_FROM"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`text` IS NULL OR (x.`text` IS NOT NULL AND valueType(x.`text`) <> \"STRING NOT NULL\")) RETURN x.uid AS v",
+    "id": "S-profile-b4d7f72a54582efa",
+    "reads": [
+      "L:Belief",
+      "P:Belief.text",
+      "P:Belief.uid",
+      "R:CITES",
+      "R:DERIVED_FROM"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:label-floor",
+    "cypher": "MATCH (x:`Revocation`) WITH count(x) AS n WHERE n < 2 RETURN n AS v",
+    "id": "S-label-floor-fe4b77635c555c07",
+    "reads": [
+      "L:Revocation"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:label-floor",
+    "cypher": "MATCH (x:`Source`) WITH count(x) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-label-floor-7d3aa3a572bd6b11",
+    "reads": [
+      "L:Source"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`Source`) WHERE EXISTS { (x)-[:`CITES`|`CONSULTED`|`IN_SCOPE`]-() } AND (x.`edition` IS NULL OR (x.`edition` IS NOT NULL AND valueType(x.`edition`) <> \"STRING NOT NULL\")) RETURN x.uid AS v",
+    "id": "S-profile-2d6d75a7c41bf400",
+    "reads": [
+      "L:Source",
+      "P:Source.edition",
+      "P:Source.uid",
+      "R:CITES",
+      "R:CONSULTED",
+      "R:IN_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (x:`ToolScope`) WHERE EXISTS { (x)-[:`GRANTS_SCOPE`|`IN_SCOPE`|`USED_SCOPE`]-() } AND (x.`collection` IS NULL OR (x.`collection` IS NOT NULL AND valueType(x.`collection`) <> \"STRING NOT NULL\")) RETURN x.uid AS v",
+    "id": "S-profile-c4eaab2284dccde1",
+    "reads": [
+      "L:ToolScope",
+      "P:ToolScope.collection",
+      "P:ToolScope.uid",
+      "R:GRANTS_SCOPE",
+      "R:IN_SCOPE",
+      "R:USED_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`CITES`]->() WITH count(r) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-edge-floor-21896e84ca36557d",
+    "reads": [
+      "R:CITES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } OPTIONAL MATCH (x)-[r:`CITES`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-480909acbd173ca8",
+    "reads": [
+      "L:Belief",
+      "P:Belief.uid",
+      "R:CITES",
+      "R:DERIVED_FROM"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Source`) WHERE EXISTS { (x)-[:`CITES`|`CONSULTED`|`IN_SCOPE`]-() } OPTIONAL MATCH (x)<-[r:`CITES`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-11131364fdb42c5d",
+    "reads": [
+      "L:Source",
+      "P:Source.uid",
+      "R:CITES",
+      "R:CONSULTED",
+      "R:IN_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE NOT EXISTS { MATCH (a)-[:`DERIVED_FROM`]->(m)-[:`CONSULTED`]->(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-d61f2b74fc38026b",
+    "reads": [
+      "R:CITES",
+      "R:CONSULTED",
+      "R:DERIVED_FROM",
+      "RP:CITES.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE (r.`confidence` IS NULL OR (r.`confidence` IS NOT NULL AND valueType(r.`confidence`) <> \"FLOAT NOT NULL\") OR r.`confidence` < 0.86 OR r.`confidence` > 0.97) RETURN r.rid AS v",
+    "id": "S-profile-47cb9d1730a3aa4b",
+    "reads": [
+      "R:CITES",
+      "RP:CITES.confidence",
+      "RP:CITES.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE (r.`verifiedOn` IS NULL OR (r.`verifiedOn` IS NOT NULL AND valueType(r.`verifiedOn`) <> \"DATE NOT NULL\") OR r.`verifiedOn` < date('2026-10-20') OR r.`verifiedOn` > date('2026-11-23')) RETURN r.rid AS v",
+    "id": "S-profile-7d3c6d0352fef36c",
+    "reads": [
+      "R:CITES",
+      "RP:CITES.rid",
+      "RP:CITES.verifiedOn"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:event-order",
+    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE a:`Belief` AND r.`verifiedOn` < a.`assessedOn` RETURN r.rid AS v",
+    "id": "S-event-order-5935f94477d5abeb",
+    "reads": [
+      "L:Belief",
+      "P:Belief.assessedOn",
+      "R:CITES",
+      "RP:CITES.rid",
+      "RP:CITES.verifiedOn"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:event-order",
+    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE a:`Belief` AND r.`verifiedOn` > a.`expiresOn` RETURN r.rid AS v",
+    "id": "S-event-order-6014c179714717f0",
+    "reads": [
+      "L:Belief",
+      "P:Belief.expiresOn",
+      "R:CITES",
+      "RP:CITES.rid",
+      "RP:CITES.verifiedOn"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`CONSULTED`]->() WITH count(r) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-edge-floor-fbef4b4629b4f983",
+    "reads": [
+      "R:CONSULTED"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Episode`) WHERE EXISTS { (x)-[:`CONSULTED`|`DERIVED_FROM`|`RECORDED`|`USED_SCOPE`]-() } OPTIONAL MATCH (x)-[r:`CONSULTED`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-27c81148304ef172",
+    "reads": [
+      "L:Episode",
+      "P:Episode.uid",
+      "R:CONSULTED",
+      "R:DERIVED_FROM",
+      "R:RECORDED",
+      "R:USED_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Source`) WHERE EXISTS { (x)-[:`CITES`|`CONSULTED`|`IN_SCOPE`]-() } OPTIONAL MATCH (x)<-[r:`CONSULTED`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-59ff085c08cdc93c",
+    "reads": [
+      "L:Source",
+      "P:Source.uid",
+      "R:CITES",
+      "R:CONSULTED",
+      "R:IN_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`CONSULTED`]->(b) WHERE NOT EXISTS { MATCH (a)<-[:`DERIVED_FROM`]-(m)-[:`CITES`]->(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-8bfdad5b9ea53790",
+    "reads": [
+      "R:CITES",
+      "R:CONSULTED",
+      "R:DERIVED_FROM",
+      "RP:CONSULTED.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`CONSULTED`]->(b) WHERE NOT EXISTS { MATCH (a)-[:`USED_SCOPE`]->(m)<-[:`IN_SCOPE`]-(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-50ca410b18355db8",
+    "reads": [
+      "R:CONSULTED",
+      "R:IN_SCOPE",
+      "R:USED_SCOPE",
+      "RP:CONSULTED.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`DERIVED_FROM`]->() WITH count(r) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-edge-floor-78834ecae0028b60",
+    "reads": [
+      "R:DERIVED_FROM"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } OPTIONAL MATCH (x)-[r:`DERIVED_FROM`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-301f0f736294be7d",
+    "reads": [
+      "L:Belief",
+      "P:Belief.uid",
+      "R:CITES",
+      "R:DERIVED_FROM"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Episode`) WHERE EXISTS { (x)-[:`CONSULTED`|`DERIVED_FROM`|`RECORDED`|`USED_SCOPE`]-() } OPTIONAL MATCH (x)<-[r:`DERIVED_FROM`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-ad27e7ca77c1940c",
+    "reads": [
+      "L:Episode",
+      "P:Episode.uid",
+      "R:CONSULTED",
+      "R:DERIVED_FROM",
+      "R:RECORDED",
+      "R:USED_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`DERIVED_FROM`]->(b) WHERE NOT EXISTS { MATCH (a)-[:`CITES`]->(m)<-[:`CONSULTED`]-(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-1aa5a8b1c0462637",
+    "reads": [
+      "R:CITES",
+      "R:CONSULTED",
+      "R:DERIVED_FROM",
+      "RP:DERIVED_FROM.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:profile",
+    "cypher": "MATCH (a)-[r:`GRANTS_SCOPE`]->(b) WHERE (r.`expiresOn` IS NULL OR (r.`expiresOn` IS NOT NULL AND valueType(r.`expiresOn`) <> \"DATE NOT NULL\") OR r.`expiresOn` < date('2026-10-31') OR r.`expiresOn` > date('2027-03-31')) RETURN r.rid AS v",
+    "id": "S-profile-b6a28c3055980af2",
+    "reads": [
+      "R:GRANTS_SCOPE",
+      "RP:GRANTS_SCOPE.expiresOn",
+      "RP:GRANTS_SCOPE.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:event-order",
+    "cypher": "MATCH (a)-[r:`GRANTS_SCOPE`]->(b) WHERE a:`Approval` AND r.`expiresOn` < a.`startsOn` RETURN r.rid AS v",
+    "id": "S-event-order-854a67eb964867e8",
+    "reads": [
+      "L:Approval",
+      "P:Approval.startsOn",
+      "R:GRANTS_SCOPE",
+      "RP:GRANTS_SCOPE.expiresOn",
+      "RP:GRANTS_SCOPE.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`HOLDS`]->() WITH count(r) AS n WHERE n < 5 RETURN n AS v",
+    "id": "S-edge-floor-7d2fa16c0da1742c",
+    "reads": [
+      "R:HOLDS"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Agent`) WHERE EXISTS { (x)-[:`HOLDS`|`RECORDED`]-() } OPTIONAL MATCH (x)-[r:`HOLDS`]->() WITH x, count(r) AS n WHERE n < 1 OR n > 2 RETURN x.uid AS v",
+    "id": "S-degree-a658fe2f18e759cc",
+    "reads": [
+      "L:Agent",
+      "P:Agent.uid",
+      "R:HOLDS",
+      "R:RECORDED"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Approval`) WHERE EXISTS { (x)-[:`GRANTS_SCOPE`|`HOLDS`|`REVOKES`]-() } OPTIONAL MATCH (x)<-[r:`HOLDS`]-() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-18d011d68d671423",
+    "reads": [
+      "L:Approval",
+      "P:Approval.uid",
+      "R:GRANTS_SCOPE",
+      "R:HOLDS",
+      "R:REVOKES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`IN_SCOPE`]->() WITH count(r) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-edge-floor-a355b7f3eef9b301",
+    "reads": [
+      "R:IN_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Source`) WHERE EXISTS { (x)-[:`CITES`|`CONSULTED`|`IN_SCOPE`]-() } OPTIONAL MATCH (x)-[r:`IN_SCOPE`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-75d7951988361665",
+    "reads": [
+      "L:Source",
+      "P:Source.uid",
+      "R:CITES",
+      "R:CONSULTED",
+      "R:IN_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`ToolScope`) WHERE EXISTS { (x)-[:`GRANTS_SCOPE`|`IN_SCOPE`|`USED_SCOPE`]-() } OPTIONAL MATCH (x)<-[r:`IN_SCOPE`]-() WITH x, count(r) AS n WHERE n < 1 OR n > 3 RETURN x.uid AS v",
+    "id": "S-degree-bc6c09f7a510035f",
+    "reads": [
+      "L:ToolScope",
+      "P:ToolScope.uid",
+      "R:GRANTS_SCOPE",
+      "R:IN_SCOPE",
+      "R:USED_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`IN_SCOPE`]->(b) WHERE NOT EXISTS { MATCH (a)<-[:`CONSULTED`]-(m)-[:`USED_SCOPE`]->(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-719edc4796c41e77",
+    "reads": [
+      "R:CONSULTED",
+      "R:IN_SCOPE",
+      "R:USED_SCOPE",
+      "RP:IN_SCOPE.rid"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`REVOKES`]->() WITH count(r) AS n WHERE n < 2 RETURN n AS v",
+    "id": "S-edge-floor-197ab28d01f460a8",
+    "reads": [
+      "R:REVOKES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Revocation`) WHERE EXISTS { (x)-[:`REVOKES`]-() } OPTIONAL MATCH (x)-[r:`REVOKES`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-8dd3722f25f9d93b",
+    "reads": [
+      "L:Revocation",
+      "P:Revocation.uid",
+      "R:REVOKES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Approval`) WHERE EXISTS { (x)-[:`GRANTS_SCOPE`|`HOLDS`|`REVOKES`]-() } OPTIONAL MATCH (x)<-[r:`REVOKES`]-() WITH x, count(r) AS n WHERE n > 1 RETURN x.uid AS v",
+    "id": "S-degree-fba8f8a2b8bd28df",
+    "reads": [
+      "L:Approval",
+      "P:Approval.uid",
+      "R:GRANTS_SCOPE",
+      "R:HOLDS",
+      "R:REVOKES"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:edge-floor",
+    "cypher": "MATCH ()-[r:`USED_SCOPE`]->() WITH count(r) AS n WHERE n < 6 RETURN n AS v",
+    "id": "S-edge-floor-21ed4336dff78d8a",
+    "reads": [
+      "R:USED_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`Episode`) WHERE EXISTS { (x)-[:`CONSULTED`|`DERIVED_FROM`|`RECORDED`|`USED_SCOPE`]-() } OPTIONAL MATCH (x)-[r:`USED_SCOPE`]->() WITH x, count(r) AS n WHERE n <> 1 RETURN x.uid AS v",
+    "id": "S-degree-986f32e94c62cb9d",
+    "reads": [
+      "L:Episode",
+      "P:Episode.uid",
+      "R:CONSULTED",
+      "R:DERIVED_FROM",
+      "R:RECORDED",
+      "R:USED_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:degree",
+    "cypher": "MATCH (x:`ToolScope`) WHERE EXISTS { (x)-[:`GRANTS_SCOPE`|`IN_SCOPE`|`USED_SCOPE`]-() } OPTIONAL MATCH (x)<-[r:`USED_SCOPE`]-() WITH x, count(r) AS n WHERE n < 1 OR n > 3 RETURN x.uid AS v",
+    "id": "S-degree-2896d68b5cb70e66",
+    "reads": [
+      "L:ToolScope",
+      "P:ToolScope.uid",
+      "R:GRANTS_SCOPE",
+      "R:IN_SCOPE",
+      "R:USED_SCOPE"
+    ],
+    "suite": "graph"
+  },
+  {
+    "clause": "observed:path",
+    "cypher": "MATCH (a)-[r:`USED_SCOPE`]->(b) WHERE NOT EXISTS { MATCH (a)-[:`CONSULTED`]->(m)-[:`IN_SCOPE`]->(b) WHERE a <> b AND a <> m AND m <> b } RETURN r.rid AS v",
+    "id": "S-path-fafbffcd40b8973f",
+    "reads": [
+      "R:CONSULTED",
+      "R:IN_SCOPE",
+      "R:USED_SCOPE",
+      "RP:USED_SCOPE.rid"
+    ],
+    "suite": "graph"
+  }
+]
