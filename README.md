@@ -39,7 +39,7 @@ uv run mutagraph run --store examples/loto/plant.rl --checks examples/loto/check
 uv run mutagraph survivors --ledger .mutagraph/ledger --unguarded
 ```
 
-Step 2 prints `120 mutants · 110 semantic · graph kill 55.5% · naive kill 1.8% · 23 unguarded`. Open `out/report.html` to see the survivor map. Then look at one blind spot in detail:
+Step 2 prints `120 mutants · 110 semantic · graph kill 55.5% · naive kill 1.8% · 23 unguarded (12 blind · 11 descriptive)`. Open `out/report.html` to see the survivor map. Then look at one blind spot in detail:
 
 ```bash
 uv run mutagraph explain --ledger .mutagraph/ledger --mutant s7-m025
@@ -175,6 +175,16 @@ You need two things:
 ```
 
 Each check returns violation rows as one column `v`, and declares the footprints it reads: `L:Label`, `R:TYPE`, `P:Label.prop`, `RP:TYPE.prop`. The declaration is what separates "your rule looked and missed it" from "no rule looks here", so keep it honest. Mutants can be generated (`--seed/--n`) or supplied as JSON lines (`--spec`); the full formats are in the [technical specification](docs/spec.md) §5.
+
+**Properties you do not want guarded.** Some properties are wording, not facts: a clause's text, a person's display name, a work order's description. No compliance rule should ever fail because someone reworded a title, but a mutation test will still corrupt it and report the corruption as a blind spot. Say so, and those footprints are reported as *descriptive* instead — still counted, never added to the blind-spot number:
+
+```json
+{"params": {"asOf": "2026-12-01"},
+ "descriptive": ["P:Clause.text", "P:Machine.name"],
+ "checks": [ ... ]}
+```
+
+The example suite uses this. Its quickstart run prints `23 unguarded (12 blind · 11 descriptive)`: 12 real gaps, plus 11 corruptions of titles, names and clause text that the suite deliberately does not read. Leaving `descriptive` out is not wrong — every unguarded mutant is then a blind spot — it just makes the number larger than the set of things worth fixing.
 
 Commands and exit codes:
 

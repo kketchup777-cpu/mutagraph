@@ -132,11 +132,20 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     summary = report["summary"]
     median = campaign.median_ms()
+    # Say the split, not just the total: the HTML report leads with the
+    # actionable number, and a reader who sees 23 in the terminal and 12 in the
+    # browser should not have to work out why.
+    unguarded = summary.get(
+        "survived_unguarded", summary["classes"].get("SURVIVED_UNGUARDED", 0)
+    )
+    descriptive = summary.get("survived_descriptive", 0)
+    blind = summary.get("unguarded_actionable", unguarded - descriptive)
+    detail = f"{blind} blind" + (f" · {descriptive} descriptive" if descriptive else "")
     print(
         f"{summary['mutants']} mutants · {summary['semantic']} semantic · "
         f"graph kill {summary['kill_rate_graph'] * 100:.1f}% · "
         f"naive kill {summary['kill_rate_naive'] * 100:.1f}% · "
-        f"{summary['classes'].get('SURVIVED_UNGUARDED', 0)} unguarded · "
+        f"{unguarded} unguarded ({detail}) · "
         f"median {median:.2f} ms/mutant"
     )
     print(f"report  {os.path.abspath(args.report)}")
@@ -188,20 +197,45 @@ def cmd_survivors(args: argparse.Namespace) -> int:
     if conn is None:
         return EXIT_STORE
     try:
-        rows = survivor_rows(conn, unguarded_only=args.unguarded)
-        blind = unguarded_count(conn)
+        everything = survivor_rows(conn)
+        rows = (
+            [r for r in everything if not r["readers"] and not r.get("descriptive")]
+            if args.unguarded
+            else everything
+        )
+        blind = sum(1 for r in everything if not r["readers"] and not r.get("descriptive"))
+        descriptive_count = sum(1 for r in everything if r.get("descriptive"))
+        raw_unguarded = unguarded_count(conn)
     finally:
         conn.close()
 
     if args.json:
-        print(json.dumps({"unguarded": blind, "survivors": rows}, indent=1, sort_keys=True))
+        print(
+            json.dumps(
+                {
+                    # Kept for compatibility: the raw SURVIVED_UNGUARDED count.
+                    "unguarded": raw_unguarded,
+                    "blind_spots": blind,
+                    "descriptive": descriptive_count,
+                    "survivors": rows,
+                },
+                indent=1,
+                sort_keys=True,
+            )
+        )
         return EXIT_OK
 
     if not rows:
         print("no survivors")
         return EXIT_OK
 
-    print(f"{len(rows)} survivor(s) · {blind} unguarded")
+    if descriptive_count:
+        print(
+            f"{len(rows)} survivor(s) · {blind} blind spot(s) "
+            f"· {descriptive_count} descriptive · {raw_unguarded} unguarded in total"
+        )
+    else:
+        print(f"{len(rows)} survivor(s) · {blind} unguarded")
     print(f"{'id':<16} {'op':<14} {'class':<20} {'touches':<28} readers")
     for row in rows:
         readers = ", ".join(row["readers"]) or "—"
@@ -209,7 +243,16 @@ def cmd_survivors(args: argparse.Namespace) -> int:
             f"{row['id']:<16} {row['op']:<14} {row['class']:<20} "
             f"{', '.join(row['touches'])[:27]:<28} {readers}"
         )
-    blind_rows = [r for r in rows if not r["readers"]]
+    marked = [r for r in rows if r.get("descriptive")]
+    if marked:
+        print(
+            f"\n{len(marked)} survivor(s) touch only footprints the suite declares "
+            "descriptive (unread on purpose, not blind spots):"
+        )
+        for row in marked:
+            print(f"  {row['id']:<16} {', '.join(row['touches'])}")
+
+    blind_rows = [r for r in rows if not r["readers"] and not r.get("descriptive")]
     if blind_rows:
         gaps: dict[tuple[str, ...], list[str]] = {}
         for row in blind_rows:

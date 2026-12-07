@@ -669,9 +669,22 @@ def _render_survivors(campaign, report: dict, limit: int = 400) -> str:
                 f"<dt>readers</dt><dd>{html.escape(', '.join(_readers(campaign, mutant['touches'])) or 'none — blind spot')}</dd>"
                 "</dl>" + _render_evidence(evidence) + "</div></details>"
             )
-        blocks.append(
-            f"<h2>{cls.replace('_', ' ').title()} ({len(rows)})</h2>" + "".join(items)
-        )
+        label = cls.replace("_", " ").title()
+        if cls == "SURVIVED_UNGUARDED":
+            # The heading must agree with the CLI and the KPI tile, which lead
+            # with the actionable count. Say the split here too rather than
+            # leaving a bare 23 next to a tile that says 12.
+            descriptive = sum(
+                1 for m in rows if _only_descriptive(campaign, m["touches"])
+            )
+            blind = len(rows) - descriptive
+            if descriptive:
+                label += f" ({blind} blind spot, {descriptive} descriptive)"
+            else:
+                label += f" ({blind})"
+        else:
+            label += f" ({len(rows)})"
+        blocks.append(f"<h2>{label}</h2>" + "".join(items))
     return "".join(blocks)
 
 
@@ -701,6 +714,13 @@ def _values(values: list[str], limit: int = 6) -> str:
         return "[]"
     shown = ", ".join(values[:limit])
     return f"[{shown}{' …' if len(values) > limit else ''}]"
+
+
+def _only_descriptive(campaign, touches: Iterable[str]) -> bool:
+    """True when every footprint touched is one the suite declares descriptive."""
+    declared = set(campaign.suite.descriptive)
+    keys = list(touches)
+    return bool(keys) and all(key in declared for key in keys)
 
 
 def _readers(campaign, touches: Iterable[str]) -> list[str]:

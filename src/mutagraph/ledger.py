@@ -49,6 +49,7 @@ __all__ = [
     "explain_mutant",
     "open_ledger",
     "survivor_rows",
+    "descriptive_keys",
     "unguarded_count",
     "write_ledger",
 ]
@@ -127,7 +128,8 @@ def write_ledger(path: str, campaign) -> str:
         try:
             conn.execute(
                 "CREATE (:Run {id: $id, relate_version: $rv, checks_sha256: $cs, "
-                "store_hash: $sh, created: $created, mutants: $n})",
+                "store_hash: $sh, created: $created, mutants: $n, "
+                "descriptive: $descriptive})",
                 {
                     "id": campaign.run_id,
                     "rv": campaign.relate_version,
@@ -135,6 +137,10 @@ def write_ledger(path: str, campaign) -> str:
                     "sh": campaign.store_hash,
                     "created": created,
                     "n": len(campaign.mutants),
+                    # Recorded so `survivors` can tell a real blind spot from a
+                    # footprint the suite declares unread on purpose, without
+                    # needing the checks file again.
+                    "descriptive": list(campaign.suite.descriptive),
                 },
             )
 
@@ -331,21 +337,43 @@ def unguarded_count(conn) -> int:
     return int(row["n"]) if row else 0
 
 
+def descriptive_keys(conn) -> set[str]:
+    """The footprints this ledger's suite declared ``descriptive`` (may be empty)."""
+    try:
+        row = conn.execute(
+            "MATCH (r:Run) RETURN r.descriptive AS keys"
+        ).fetchone()
+    except relate.Error:  # pragma: no cover - ledger written by an older build
+        return set()
+    return set((row or {}).get("keys") or [])
+
+
 def survivor_rows(conn, *, unguarded_only: bool = False) -> list[dict]:
     rows = conn.execute(SURVIVORS_QUERY).fetchall()
-    out = [
-        {
-            "id": r["id"],
-            "op": r["op"],
-            "class": r["class"],
-            "equivalent": bool(r["equivalent"]),
-            "touches": sorted(r["touches"] or []),
-            "readers": sorted(r["readers"] or []),
-        }
-        for r in rows
-    ]
+    declared = descriptive_keys(conn)
+    out = []
+    for r in rows:
+        touches = sorted(r["touches"] or [])
+        readers = sorted(r["readers"] or [])
+        # "descriptive" here means: the only reason this is unguarded is that the
+        # suite declares its footprints unread on purpose.
+        descriptive = bool(touches) and all(k in declared for k in touches)
+        out.append(
+            {
+                "id": r["id"],
+                "op": r["op"],
+                "class": r["class"],
+                "equivalent": bool(r["equivalent"]),
+                "touches": touches,
+                "readers": readers,
+                "descriptive": descriptive,
+            }
+        )
     if unguarded_only:
-        out = [r for r in out if not r["readers"]]
+        # Blind spots only: a mutant whose footprints are all declared
+        # descriptive is not a gap, and listing it as one is what made the CLI
+        # say 23 while the report said 12.
+        out = [r for r in out if not r["readers"] and not r["descriptive"]]
     return out
 
 

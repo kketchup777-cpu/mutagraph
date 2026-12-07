@@ -385,3 +385,68 @@ def test_classify_maps_each_user_error_to_a_code_and_keeps_bugs_loud():
     # A genuine bug must keep its traceback, or reports become useless.
     assert _classify(ZeroDivisionError("boom")) is None
     assert _classify(RuntimeError("boom")) is None
+
+
+def test_descriptive_footprints_are_not_counted_as_blind_spots(
+    store_path, checks_path, tmp_path, capsys
+):
+    """Terminal and HTML must not disagree about how many gaps there are.
+
+    The report leads with `unguarded_actionable`, so the CLI has to print the same
+    split, `survivors --unguarded` has to exclude footprints the suite declares
+    descriptive, and the ledger has to carry the declaration so `survivors` can
+    answer without re-reading the checks file.
+    """
+    import json as _json
+
+    checks_doc = _json.loads(open(checks_path, encoding="utf-8").read())
+    # Declare one property descriptive whose corruption the deck definitely makes.
+    checks_doc["descriptive"] = ["P:Machine.name"]
+    custom = tmp_path / "checks.json"
+    custom.write_text(_json.dumps(checks_doc), encoding="utf-8")
+
+    ledger = tmp_path / "ledger"
+    report = tmp_path / "report.json"
+    html = tmp_path / "report.html"
+    assert (
+        main(
+            ["run", "--store", store_path, "--checks", str(custom), "--seed", "7",
+             "--n", "24", "--ledger", str(ledger), "--report", str(report),
+             "--html", str(html)]
+        )
+        == EXIT_OK
+    )
+    out = capsys.readouterr().out
+    document = _json.loads(report.read_text(encoding="utf-8"))
+    summary = document["summary"]
+    unguarded = summary["survived_unguarded"]
+    descriptive = summary["survived_descriptive"]
+    blind = summary["unguarded_actionable"]
+
+    # The printed summary carries all three numbers, and they are consistent.
+    assert f"{unguarded} unguarded" in out
+    if descriptive:
+        assert f"{blind} blind · {descriptive} descriptive" in out
+        assert blind + descriptive == unguarded
+        # HTML agrees with the CLI.
+        page = html.read_text(encoding="utf-8")
+        assert f"<div class='n blind'>{blind}</div>" in page
+        assert f"({blind} blind spot, {descriptive} descriptive)" in page
+
+    assert main(["survivors", "--ledger", str(ledger), "--json"]) == EXIT_OK
+    data = _json.loads(capsys.readouterr().out)
+    assert data["unguarded"] == unguarded
+    assert data["blind_spots"] == blind
+    assert data["descriptive"] == descriptive
+
+    # --unguarded lists only genuine gaps, never a descriptive-only survivor.
+    assert main(["survivors", "--ledger", str(ledger), "--unguarded", "--json"]) == EXIT_OK
+    listed = _json.loads(capsys.readouterr().out)
+    assert sorted(r["id"] for r in listed["survivors"]) == sorted(
+        m["id"]
+        for m in document["mutants"]
+        if m["class"] == "SURVIVED_UNGUARDED"
+        and not all(
+            key in {"P:Machine.name"} for key in m["touches"]
+        )
+    )
