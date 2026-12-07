@@ -19,3 +19,4 @@ smoke_test/data/
 smoke_test/SMOKE_RESULT.txt
 smoke_test/.venv/
 *.log
+.pipi/
