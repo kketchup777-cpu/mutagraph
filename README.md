@@ -1,120 +1,154 @@
 # Mutagraph
 
-**Mutation testing for the graph rules your agents trust.**
+**Mutation testing for the Cypher rules your agents trust.**
 
-Teams put Cypher guard rules in front of agents: compliance gates, memory
-hygiene, release checks. Nobody measures whether those rules would *notice* if
-the graph were wrong. Mutagraph does for graph rule suites what PIT and Stryker
-do for unit tests: it corrupts the graph in small, realistic ways, re-runs the
-whole suite, and reports which corruptions nobody caught.
+Teams now put graph checks in front of agents: compliance gates, agent-memory hygiene, release and permit checks. Those checks are written once and then trusted. Nobody tests whether they would notice if the graph underneath were wrong. Mutagraph is that test. It makes hundreds of small, realistic corruptions to a copy of your [Relate](https://relatedb.ai) store (a deleted `LOCKED` edge, a backdated training date, an inspector swapped for the person they inspect), re-runs every check after each one, and tells you which corruptions no rule caught and *why*: the rule looked and missed it, or no rule looks there at all. It is for the engineer who owns a graph guard suite and wants a number for how good it is, plus a list of what to fix.
+
+It does for graph rule suites what [PIT](https://pitest.org) and [Stryker](https://stryker-mutator.io) do for unit tests. The results live in a Relate graph you can query, diff and hand to an agent over MCP.
 
 ```
-KILLED               a check noticed
-SURVIVED_GUARDED     a check reads that footprint but missed this change
-SURVIVED_UNGUARDED   nothing reads that relationship type or property at all
+KILLED               a check's result changed: the corruption was noticed
+SURVIVED_GUARDED     some check reads that part of the graph, but missed this change
+SURVIVED_UNGUARDED   no check reads that relationship type or property at all: a blind spot
 ```
 
-That third line is the product. On the bundled OSHA lockout/tagout demo the
-graph-path suite catches most realistic corruption, and still leaves real blind
-spots that no rule reads.
-
-## Quickstart (three commands, no API keys)
+## Install (macOS or Linux, about 2 minutes)
 
 ```bash
-# 1. build the demo store (needs the relate CLI 1.5.0 on PATH)
+curl -sSfL https://relatedb.ai/install.sh | bash        # relate CLI; checks signature + SHA-256; installs to ~/.local/bin
+curl -LsSf https://astral.sh/uv/install.sh | sh          # uv (skip if you have it); it fetches Python 3.12 for you
+git clone https://github.com/kketchup777-cpu/mutagraph && cd mutagraph
+uv sync                                                  # installs relate-db==1.5.0 (the embedded engine) + mutagraph
+```
+
+If `relate` is not found afterwards, run `export PATH="$HOME/.local/bin:$PATH"`. Tested with relate **1.5.0**. No API keys, no server, no network at run time. Usage metrics are switched off in every script (`DO_NOT_TRACK=1`).
+
+## Quickstart (3 commands)
+
+The demo store is a small plant's OSHA lockout/tagout program (29 CFR 1910.147): machines, energy sources, isolation devices, procedures, inspections, training, locks and work orders, linked to the regulation's verbatim clauses. `examples/loto/checks.json` holds 9 graph-path rules and 5 naive count rules.
+
+```bash
+# 1. build the demo store from plain Cypher into one .rl file
 bash examples/loto/build.sh
 
-# 2. mutate it: 120 mutants on the fixture, results into JSON + ledger + HTML
-uv run mutagraph run --store examples/loto/plant.rl \
-    --checks examples/loto/checks.json --seed 7 --n 120 \
-    --ledger .mutagraph/ledger --report out/report.json --html out/report.html
+# 2. 120 seeded mutants -> JSON report, persistent ledger, HTML survivor map  (< 1 s)
+uv run mutagraph run --store examples/loto/plant.rl --checks examples/loto/checks.json \
+    --seed 7 --n 120 --ledger .mutagraph/ledger --report out/report.json --html out/report.html
 
-# 3. ask what the suite cannot see
+# 3. what can this suite not see?
 uv run mutagraph survivors --ledger .mutagraph/ledger --unguarded
 ```
 
-`survivors` prints each blind spot with a deterministic suggestion for the
-check that would close it. `explain` goes one mutant deep:
+Step 2 prints `120 mutants · 110 semantic · graph kill 55.5% · naive kill 1.8% · 23 unguarded`. Open `out/report.html` to see the survivor map. Then look at one blind spot in detail:
 
 ```bash
 uv run mutagraph explain --ledger .mutagraph/ledger --mutant s7-m025
+# target   (E2)-[:AFFECTED_BY {rid: r37}]->(M1)
+# readers  none — no check reads this footprint
 ```
 
-The ledger is a plain Relate directory store (`graph.json`, one document), so an
-agent can query it too:
+Deleting the link that records which employee is affected by the press changes no rule's result. §1910.147 requires affected employees to be notified, and no check in the suite reads that relationship.
 
+## Explore the ledger with Relate
+
+The ledger is a Relate **directory store** written with the JSON codec (`.mutagraph/ledger/graph.json`), so it survives the process, opens in the `relate` CLI, and shows up as a readable diff in git. Its shape:
+
+```
+(:Run)<-[:IN_RUN]-(:Mutant {id, op, class, target, spec_json})-[:KILLED_BY]->(:Check {id, suite, clause, cypher})
+                  (:Mutant)-[:TOUCHES]->(:Footprint {key})<-[:READS]-(:Check)
+```
+
+A **footprint** is a key such as `R:LOCKED`, `P:Inspection.date` or `RP:TRAINED_ON.date`. Mutants record what they touched, checks declare what they read, and coverage questions become graph questions. Try these on the quickstart ledger:
+
+**Blind spots:** the footprints that surviving mutants touched and no check reads.
+```bash
+relate --database .mutagraph/ledger --read-only --markdown "
+MATCH (m:Mutant {class: 'SURVIVED_UNGUARDED'})-[:TOUCHES]->(f:Footprint)
+WHERE NOT EXISTS { (:Check)-[:READS]->(f) }
+RETURN f.key AS footprint, count(m) AS survivors ORDER BY survivors DESC, footprint LIMIT 10"
+```
+→ `P:Lock.serial` 4, `P:Clause.text` 3, `P:EnergySource.magnitude` 3, `R:SATISFIES` 2, …
+
+**Weak checks:** rules that read a footprint and still let mutants on it through.
+```bash
+relate --database .mutagraph/ledger --read-only --markdown "
+MATCH (c:Check)-[:READS]->(f:Footprint)<-[:TOUCHES]-(m:Mutant {class: 'SURVIVED_GUARDED'})
+RETURN c.id AS check, count(DISTINCT m) AS missed, collect(DISTINCT f.key)[..3] AS via
+ORDER BY missed DESC, check LIMIT 5"
+```
+→ `G2-isolation` missed 12 via `R:ISOLATED_BY`, `R:HAS_SOURCE`, …
+
+**Load-bearing checks:** rules that are the *only* one to catch some mutant. Delete one of these and real corruption goes unnoticed.
+```bash
+relate --database .mutagraph/ledger --read-only --markdown "
+MATCH (m:Mutant)-[:KILLED_BY]->(c:Check)
+WHERE COUNT { (m)-[:KILLED_BY]->(:Check) } = 1
+RETURN c.id AS check, count(m) AS sole_kills ORDER BY sole_kills DESC, check"
+```
+→ `G5-authorized-retrained` 18, `G2-isolation` 15, `G6-lock-accountability` 9, …
+
+**Naive rules vs graph rules.**
+```bash
+relate --database .mutagraph/ledger --read-only --markdown "
+MATCH (c:Check) RETURN c.suite AS suite, count(c) AS checks,
+       sum(COUNT { (c)<-[:KILLED_BY]-(:Mutant) }) AS kills ORDER BY suite"
+```
+The nine graph-path rules record 72 kills. The five count-based rules record 2, and passing a headcount says little about whether the graph is right.
+
+**Hand the ledger to an agent.** Relate serves any store over MCP. Read-only, the agent gets `read_cypher` and `get_schema` and cannot change anything:
 ```bash
 relate serve --mcp stdio --database .mutagraph/ledger --read-only
 ```
+Add that command as an MCP server in Claude Code, Codex or Cursor ([Relate's MCP guide](https://relatedb.ai/docs/guides/agents/connect-over-mcp/)) and ask "which footprints have no reader, and which check should I write first?". The agent answers by running the queries above.
 
-## What is measured, and where the numbers come from
+## Close the gaps: `mutagraph suggest`
 
-`./eval.sh` is the frozen benchmark. It builds a fixture, generates 200 mutant
-specs from seeds 101–105, scores the product against an independent oracle, then
-inspects the persisted ledger from a separate process. The numbers below are
-what that command reports on this commit, so a reader can reproduce them:
+`suggest` reads only the survivor evidence in the ledger graph (`(:Mutant)-[:TOUCHES]->(:Footprint)`, plus each mutant's class and operator). It proposes Cypher guard checks for the footprints that leaked. It is deterministic and uses no LLM and no network.
 
-<!-- claim:kill_rate_graph=0.625 -->
-<!-- claim:kill_rate_naive=0.0536 -->
-<!-- claim:class_SURVIVED_UNGUARDED=10 -->
-<!-- claim:class_KILLED=105 -->
-<!-- claim:mutants=200 -->
-<!-- claim:semantic=168 -->
+```bash
+uv run mutagraph suggest --store examples/loto/plant.rl --checks examples/loto/checks.json \
+    --ledger .mutagraph/ledger --out out/checks.augmented.json --verify --seed 7 --n 120
+```
 
-Read as: of **168 semantic mutants**, a graph-path suite of nine OSHA checks
-kills **62.5%**; a naive count/exists suite kills **5.4%**. Ten corruptions are
-noticed by nobody at all — they all touch `SATISFIES` or `AFFECTED_BY`, which no
-check reads (missing inspection-evidence and affected-employee-notification
-rules). The median cost is under 1 ms per mutant, because each one is applied and
-rolled back inside a single transaction on a private clone.
+- It writes the full augmented check suite to `--out`. It never overwrites an existing file (exit 2).
+- It prints each new check, the footprint it guards and its Cypher.
+- It records each proposal in the ledger as `(:Suggestion)-[:GUARDS]->(:Footprint)`.
+- `--verify` replays the same mutants against the old and the augmented suite on clones. It prints the graph kill rate, unguarded count and equivalent-control false alarms before → after, and exits 4 if any harmless control starts firing.
+- `--max-rules K` keeps the K proposals that cover the most distinct footprints.
+
+On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **155/168** semantic mutants instead of 105/168 (62.5% → 92.3%). It leaves **0** unguarded survivors instead of 10, with **0/32** false alarms. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms. To reproduce the LOTO figure, run `./eval.sh` once, then pass `--spec eval/out/bench_spec.jsonl` instead of `--seed/--n`.
+
+**Read these numbers carefully.**
+- The proposals are mined from the same mutants they are scored on.
+- With a two-fold split (mine from half the mutant IDs, score on the other half), the result is 88.7% on LOTO and 69.6% on agent memory.
+- The full set is large: 60 proposed rules for LOTO and 40 for agent memory. Many are degree, inventory or value-range sentinels. Review them as hypotheses before adopting them; they are not OSHA citations or permission policies.
+- `--max-rules` keeps a short list.
+
+Both domains have a one-command walkthrough: `bash examples/loto/demo.sh`, `bash examples/agent_memory/demo.sh`.
 
 ## How it works
 
 ```
-source store ──relate clone──▶ temp working copy ──▶ per mutant:
-                                                       begin
-                                                       apply mutation
-                                                       run every check
-                                                       rollback
-                                                     ──▶ ledger (JSON codec)
-                                                     ──▶ report.json / report.html
+source store ──relate clone──▶ private working copy ──▶ for each mutant:
+ (never opened for writing)                              begin · apply · run every check · rollback
+                                                       ──▶ ledger (Relate dir store, JSON codec)
+                                                       ──▶ report.json · report.html
 ```
 
-- **The source store is never opened for writing.** Every run clones it and
-  deletes the clone in a `finally:` block. `canonical_dump` hashes the graph, and
-  the tests assert the hash is unchanged after a full batch of mutants.
-- **Eight operators**, all from `SPEC.md` §5.3: `DEL_REL`, `REDIRECT_REL`,
-  `SET_PROP`, `SET_REL_PROP`, `ADD_REL`, `DEL_NODE`, and two equivalent controls
-  (`EQ_ADD_NODE`, `EQ_SET_COSMETIC`) that change nothing a correct suite can
-  observe. A suite that "kills" those has a false-alarm problem, not a win.
-- **Coverage is a graph query.** The ledger stores
-  `Mutant-[:TOUCHES]->Footprint<-[:READS]-Check`, so the unguarded count is
-  `MATCH (m:Mutant) WHERE m.class STARTS WITH 'SURVIVED' AND NOT EXISTS {
-  (m)-[:TOUCHES]->(:Footprint)<-[:READS]-(:Check) } RETURN count(m)` and it has
-  to agree with the report. It does, on every run, in a fresh process.
-- **Deterministic.** Same seed and store give the same specs; same specs give the
-  same report bytes, apart from timings.
+- **Eight mutation operators:** `DEL_REL`, `REDIRECT_REL`, `SET_PROP`, `SET_REL_PROP`, `ADD_REL`, `DEL_NODE`, plus two *equivalent controls* (`EQ_ADD_NODE`, `EQ_SET_COSMETIC`) that change nothing a correct rule should see. A suite that "catches" those has a false-alarm problem.
+- **Kill rule:** a check returns one column `v`. A mutant kills it when the sorted list of values changes, or when the check errors.
+- **Classification is a graph query:** a survivor is unguarded exactly when `NOT EXISTS { (m)-[:TOUCHES]->(:Footprint)<-[:READS]-(:Check) }`. The benchmark re-runs that query in a fresh process and requires it to match the report.
+- **Safe by construction:** each mutant is rolled back, the source store is hashed before and after every run, and the same seed always gives the same report bytes, apart from timings.
+- **Fast:** about 0.7 ms per mutant on the demo store, because nothing is rebuilt between mutants.
 
-## Commands
+Relate capabilities this uses: the embedded Python engine (`relate-db`), single-file `.rl` and JSON-codec directory stores, transactions with rollback, `relate clone`, `EXISTS`/`COUNT` subqueries and multi-hop patterns in the checks, read-only opens, the `relate` CLI for exploration and `relate serve --mcp` for agents.
 
-```
-mutagraph run        --store S --checks C (--spec F | --seed N --n M)
-                     --ledger DIR --report JSON [--html HTML]
-mutagraph survivors  --ledger DIR [--unguarded] [--json]
-mutagraph explain    --ledger DIR --mutant ID
-```
+## Use it on your own graph
 
-Exit codes: `0` success, `2` bad usage or invalid spec/checks, `3` store or
-ledger unreadable, `4` the check suite errors on the clean graph (a broken suite
-is not a strong suite). Telemetry is off (`DO_NOT_TRACK=1`,
-`RELATE_TELEMETRY=off`) everywhere.
+You need two things:
 
-## What the suite has to look like
-
-A check returns **one column named `v`**. Its result is the sorted list of
-`str(v)`, with booleans as `true`/`false` and dates in ISO form. A mutant kills a
-check when that list changes, or when the check raises. Each check also declares
-the footprints it reads:
+1. A Relate store where every node has a unique `uid` property and every relationship a unique `rid`. These are how mutants name their targets.
+2. A `checks.json`:
 
 ```json
 {"params": {"asOf": "2026-12-01"},
@@ -123,49 +157,63 @@ the footprints it reads:
    "reads": ["L:Procedure", "L:Inspection", "R:OF", "P:Inspection.date"]}]}
 ```
 
-Footprint keys: `L:Label`, `R:TYPE`, `P:Label.prop`, `RP:TYPE.prop`. Honest
-declaration matters: it is what separates "your rule looked and missed it" from
-"no rule looks here".
+Each check returns violation rows as one column `v`, and declares the footprints it reads: `L:Label`, `R:TYPE`, `P:Label.prop`, `RP:TYPE.prop`. The declaration is what separates "your rule looked and missed it" from "no rule looks here", so keep it honest. Mutants can be generated (`--seed/--n`) or supplied as JSON lines (`--spec`); the full formats are in the [technical specification](docs/spec.md) §5.
 
-Mutant specs are one JSON object per line (`--spec`), or generated with
-`--seed`/`--n`. Both paths go through the same runner, so they are judged
-identically.
+Commands and exit codes:
 
-## The HTML report
-
-A single static file. Its signature object is the **survivor map**: one row per
-footprint, one column per check, each cell counting the mutants touching that
-footprint that this check actually noticed. Blind-spot rows sort to the top and
-are called out; footprints touched only by equivalent controls are muted rather
-than counted as gaps, because inflating that number would be dishonest.
-
-## Scope
-
-Works on any Relate/Neo4j-shaped store where nodes carry a unique `uid` and
-relationships a unique `rid`. The OSHA lockout/tagout domain is only the demo:
-the 29 CFR 1910.147 clause text is a US government work (public domain, eCFR,
-retrieved 2026-12-07); the plant data is synthetic.
-
-Not in scope: ranking checks by importance, generating production data, or
-replacing a human reading the survivor map.
-
-## Development
-
-```bash
-uv sync
-uv run pytest -q tests        # unit + integration
-./eval.sh                     # frozen benchmark (default seeds 101–105)
-EVAL_SEEDS="201 202 203" ./eval.sh   # held-out seeds, same code path
+```
+mutagraph run        --store S --checks C (--spec F | --seed N --n M) --ledger DIR --report JSON [--html HTML]
+mutagraph survivors  --ledger DIR [--unguarded] [--json]
+mutagraph explain    --ledger DIR --mutant ID
+mutagraph suggest    --store S --checks C --ledger DIR --out NEW.json [--max-rules K] [--verify (--spec F | --seed N --n M)] [--json]
 ```
 
-Requirements: Python 3.12, `relate` CLI 1.5.0, `relate-db==1.5.0`. No network
-access at run time.
+`0` ok · `2` bad usage, invalid spec or checks, or refusing to overwrite · `3` store or ledger unreadable · `4` the suite errors on the clean graph, or `--verify` found a new false alarm.
 
-## AI disclosure
+## Benchmark: every number here is checked
 
-Mutagraph was built during the contest period (first commit Dec 2026) with AI
-assistance: Claude Opus for the architecture, contract and documentation, and
-DeepSeek/GPT agents for implementation under human review. An earlier internal
-`sabotage.py` (InsightOn) inspired the *idea* of fault-injecting a graph; no code
-was reused. Libraries: `relate` (Apache-2.0), `pytest`. No LLM sits in the
-scoring path, and nothing calls out to a hosted model at run time.
+`./eval.sh` is a frozen benchmark ([spec §7](docs/spec.md#7-benchmark-evalsh)). It builds a fixed LOTO fixture, generates 200 mutants from seeds 101–105, and compares Mutagraph's results with an independent reference implementation, mutant by mutant. It also checks that the source store is untouched, that the ledger re-opens in a separate process and agrees with the report, that runs are deterministic, and that the tests pass. It then reads the markers below and fails the README if any of them disagree with the reference:
+
+<!-- claim:kill_rate_graph=0.625 -->
+<!-- claim:kill_rate_naive=0.0536 -->
+<!-- claim:class_SURVIVED_UNGUARDED=10 -->
+<!-- claim:class_KILLED=105 -->
+<!-- claim:mutants=200 -->
+<!-- claim:semantic=168 -->
+
+On that deck (**200 mutants, 168 semantic**):
+- The nine graph-path rules kill **62.5%** (**105** mutants).
+- The five naive count rules kill **5.4%**.
+- **10** corruptions are noticed by nothing. All of them touch `SATISFIES` (inspection evidence) or `AFFECTED_BY` (affected-employee notification), which no rule reads.
+
+```bash
+./eval.sh                            # prints SCORE 100.0 on this commit
+EVAL_SEEDS="201 202 203" ./eval.sh   # held-out seeds, same code path
+uv run pytest -q tests
+```
+
+`smoke_test/run_smoke.sh` separately proves that Relate's persistence works on your machine: a `.rl` file and a directory store are written, reopened in a fresh process, searched after reload, recovered after a hard crash, and protected by the writer lock.
+
+## Troubleshooting
+
+- **`relate: command not found`:** run `export PATH="$HOME/.local/bin:$PATH"`.
+- **`storage locked`:** another process (often a `relate serve` you left running) holds the store. Stop it, or open read-only.
+- **Relate version.** The embedded engine is pinned to `relate-db==1.5.0`, while `install.sh` always installs the newest CLI. Relate stores migrate forward only, so if `relate --version` reports something newer than 1.5.x and a run fails to open a store, delete `examples/loto/plant.rl`, rebuild it, and report the versions in an issue.
+
+## Limits
+
+- **Demo-sized graphs.** The stores have tens of nodes. The per-mutant cost is about one transaction plus one run of every check, so it grows with check cost × mutant count. We have not benchmarked large graphs.
+- **Footprints are declared, not inferred.** If a check's `reads` list is wrong, blind-spot classification is wrong too. Mutagraph does not parse Cypher to verify it.
+- **Mutants are single, local edits.** Coordinated multi-edit corruption, and changes to the *meaning* of free text, are out of scope. The generator does mutate descriptive strings (names, clause text), and those show up as unguarded. That is accurate (no rule watches the regulation text) but may not matter to you.
+- **`suggest` proposes; you decide.** Its rules encode what the clean graph looks like today. Some will be wrong for data that legitimately changes.
+- **Needs `uid`/`rid` properties** on every node and relationship of the target store.
+
+## Data, licence and disclosure
+
+- **Licence:** Apache-2.0 (see [LICENSE](LICENSE)), the same as Relate.
+- **Data:** the 29 CFR 1910.147 clause text is a US government work (public domain), quoted from [eCFR](https://www.ecfr.gov/current/title-29/section-1910.147) on 2026-12-07. The plant, the agent-memory archive and all people in them are synthetic.
+- **Libraries and tools:** `relate` / `relate-db` 1.5.0 (Apache-2.0), `pytest`, `uv`.
+- **Contest period:** written during the Relate by Neo4j Hackathon. The first commit is 2026-12-07, after the 2026-11-11 start.
+- **AI tools:** built with AI coding agents under human direction. DeepSeek v4.1 Flash and GPT-6.2 Astra wrote most of the implementation and tests. Claude Opus 5.5 wrote the specification, benchmark and documentation. A human chose the problem, set the acceptance gates and reviewed the results.
+- **Prior idea:** the idea of fault-injecting a knowledge graph comes from the author's earlier InsightOn Graph-RAG `sabotage.py`. No code was reused.
+- **No LLM at run time:** Mutagraph calls no hosted model and needs no API key.
