@@ -1,5 +1,13 @@
-.DS_Store
+.venv/
+**/.venv/
 __pycache__/
+.pytest_cache/
+smoke_test/data/
+eval/out/
+eval/smoke.log
+eval/selftest.log
+.mutagraph/
+.DS_Store
 *.pyc
 target/
 node_modules/
