@@ -1,6 +1,6 @@
 """Check execution, result normalisation, and the kill/coverage rules.
 
-SPEC.md §5.2 pins how a check result is read, and §5.4 pins how a mutant is
+docs/spec.md §5.2 pins how a check result is read, and §5.4 pins how a mutant is
 classified. Both are small enough to pin down in one place so the report, the
 ledger and the tests cannot drift apart.
 """
@@ -190,7 +190,7 @@ def classify(
     touches: Iterable[str],
     reads: Iterable[str],
 ) -> str:
-    """The exact SPEC.md §5.4 rule, in the order the spec states it."""
+    """The exact docs/spec.md §5.4 rule, in the order the spec states it."""
     kills = sorted(set(killed_by))
     if equivalent:
         return EQUIVALENT_FALSE_ALARM if kills else EQUIVALENT_OK

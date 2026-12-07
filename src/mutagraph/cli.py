@@ -1,9 +1,13 @@
-"""``mutagraph`` command line (SPEC.md §3).
+"""``mutagraph`` command line (docs/spec.md §3).
 
-Three verbs, each usable from a shell script or a CI job:
+Each verb is usable from a shell script or a CI job, and none of them needs the
+``relate`` CLI: stores are built and copied through the pinned Python engine
+(``relate-db==1.5.0``), so a newer CLI on ``PATH`` cannot change behaviour. The
+CLI stays useful for exploration and for ``relate serve --mcp``.
 
 ::
 
+    mutagraph build-demo --domain loto|agent_memory --store S.rl [--spec DECK]
     mutagraph run       --store S --checks C (--spec F | --seed N --n M)
                         --ledger DIR --report JSON [--html HTML]
     mutagraph survivors --ledger DIR [--unguarded] [--json]
@@ -279,6 +283,70 @@ def _row_diff(before: list[str], after: list[str]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# build-demo
+# ---------------------------------------------------------------------------
+
+#: Where each example domain keeps its Cypher source, relative to the repo.
+DEMO_DOMAINS = {
+    "loto": "examples/loto/plant.cypher",
+    "agent_memory": "examples/agent_memory/seed.cypher",
+}
+
+
+def _find_repo_root() -> str:
+    """The checkout this package was imported from, or the CWD."""
+    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if os.path.isdir(os.path.join(here, "examples")):
+        return here
+    return os.getcwd()
+
+
+def cmd_build_demo(args: argparse.Namespace) -> int:
+    from .store import StoreError, build_store
+
+    root = args.root or _find_repo_root()
+    source = os.path.join(root, DEMO_DOMAINS[args.domain])
+    if not os.path.isfile(source):
+        _err(f"fixture not found: {source} (pass --root pointing at the checkout)")
+        return EXIT_STORE
+    try:
+        with open(source, "r", encoding="utf-8") as fh:
+            cypher = fh.read()
+        # Built in-process: no `relate` CLI, so the store is written by the same
+        # engine version that will later open it.
+        build_store(args.store, cypher, overwrite=args.force)
+    except StoreError as exc:
+        _err(str(exc))
+        return EXIT_USAGE
+    except Exception as exc:  # noqa: BLE001 - surface the engine's message
+        _err(f"could not build {args.store}: {type(exc).__name__}: {exc}")
+        return EXIT_STORE
+
+    import relate
+
+    with relate.connect(args.store, read_only=True) as conn:
+        nodes = conn.execute("MATCH (n) RETURN count(n) AS n").single()["n"]
+        rels = conn.execute("MATCH ()-[r]->() RETURN count(r) AS n").single()["n"]
+    print(
+        f"built {args.store} — {nodes} nodes, {rels} relationships "
+        f"(relate-db {relate.__version__}, no CLI)"
+    )
+
+    if args.spec:
+        deck = os.path.join(root, "examples/agent_memory/mutants.jsonl")
+        if not os.path.isfile(deck):
+            _err(f"replay deck not found: {deck}")
+            return EXIT_STORE
+        if os.path.exists(args.spec):
+            _err(f"refusing to overwrite existing deck: {args.spec}")
+            return EXIT_USAGE
+        with open(deck, "rb") as src, open(args.spec, "wb") as dst:
+            dst.write(src.read())
+        print(f"replay deck {args.spec}")
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
 # suggest
 # ---------------------------------------------------------------------------
 
@@ -343,6 +411,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"mutagraph {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    demo = sub.add_parser(
+        "build-demo",
+        help="build an example store with the embedded engine (no relate CLI)",
+        description=(
+            "Build one of the bundled example stores from its Cypher source using the "
+            "pinned Python engine. Deliberately not the `relate` CLI: install.sh always "
+            "installs the newest CLI while the product is pinned to relate-db==1.5.0, so "
+            "a CLI-built store can be unreadable to the engine that must open it."
+        ),
+    )
+    demo.add_argument("--domain", choices=sorted(DEMO_DOMAINS), default="loto")
+    demo.add_argument("--store", required=True, help="destination .rl path")
+    demo.add_argument("--spec", help="also write the agent-memory replay deck here")
+    demo.add_argument("--force", action="store_true", help="replace an existing store")
+    demo.add_argument("--root", help="checkout containing examples/ (default: detected)")
+    demo.set_defaults(func=cmd_build_demo)
 
     run = sub.add_parser("run", help="run a mutation campaign against a check suite")
     run.add_argument("--store", required=True, help="target Relate store; opened read-only")

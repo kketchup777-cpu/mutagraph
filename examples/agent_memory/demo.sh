@@ -8,7 +8,8 @@
 # build store -> run the fixed replay deck -> read the survivors -> propose
 # guards -> prove the lift
 #
-# Needs only: the `relate` CLI 1.5.0 on PATH, and `uv`. No network, no keys.
+# Needs only `uv`: the store is built by the pinned Python engine
+# (relate-db==1.5.0), so no `relate` CLI is required. No network, no keys.
 # Writes under .mutagraph/demo/agent_memory/ (gitignored).
 #
 #   bash examples/agent_memory/demo.sh
@@ -21,7 +22,6 @@ OUT=.mutagraph/demo/agent_memory
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 need() { command -v "$1" >/dev/null || { echo "missing: $1 ($2)" >&2; exit 1; }; }
-need relate "curl -sSfL https://relatedb.ai/install.sh | bash"
 need uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
 
 rm -rf "$OUT"

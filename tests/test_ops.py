@@ -1,4 +1,4 @@
-"""The eight mutation operators (SPEC.md §5.3).
+"""The eight mutation operators (docs/spec.md §5.3).
 
 Two things are asserted for every operator: the *footprint* it reports is
 exactly what the store really changed, and a rollback puts the clone back to the

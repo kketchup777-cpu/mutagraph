@@ -3,9 +3,11 @@
 #
 # build store -> run mutants -> read the survivors -> propose guards -> prove the lift
 #
-# Needs only: the `relate` CLI 1.5.0 on PATH, and `uv`. No API keys, no network.
-# Everything is written under .mutagraph/demo/loto/ inside the repo, which is
-# gitignored; re-running rebuilds it from scratch.
+# Needs only `uv`: the store is built and copied by the pinned Python engine
+# (relate-db==1.5.0), so no `relate` CLI is required anywhere in this script.
+# The CLI is still useful for exploring the ledger and for `relate serve --mcp`.
+# No API keys, no network. Everything is written under .mutagraph/demo/loto/
+# inside the repo, which is gitignored; re-running rebuilds it from scratch.
 #
 #   bash examples/loto/demo.sh [N]     # N = mutants to run (default 200)
 set -euo pipefail
@@ -18,7 +20,6 @@ OUT=.mutagraph/demo/loto
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 need() { command -v "$1" >/dev/null || { echo "missing: $1 ($2)" >&2; exit 1; }; }
-need relate "curl -sSfL https://relatedb.ai/install.sh | bash"
 need uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
 
 rm -rf "$OUT"
@@ -51,7 +52,7 @@ Artefacts (all under $OUT/):
   report.html             survivor map, annotated with the proposals
   checks.augmented.json   original suite + mined guards
 
-Ask the ledger directly:
+Ask the ledger directly (needs the relate CLI, for exploration only):
   relate --database $OUT/ledger --read-only \\
     "MATCH (s:Suggestion)-[:GUARDS]->(f:Footprint) RETURN s.id AS id, f.key AS footprint"
 

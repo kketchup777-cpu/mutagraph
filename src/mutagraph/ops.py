@@ -1,4 +1,4 @@
-"""The eight mutation operators (SPEC.md §5.3).
+"""The eight mutation operators (docs/spec.md §5.3).
 
 Each operator is a *(compute touches, then mutate)* pair. Touches are always
 derived from the store as it stands **before** the mutation, so deleting a node
