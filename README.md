@@ -157,7 +157,7 @@ You need two things:
    "reads": ["L:Procedure", "L:Inspection", "R:OF", "P:Inspection.date"]}]}
 ```
 
-Each check returns violation rows as one column `v`, and declares the footprints it reads: `L:Label`, `R:TYPE`, `P:Label.prop`, `RP:TYPE.prop`. The declaration is what separates "your rule looked and missed it" from "no rule looks here", so keep it honest. Mutants can be generated (`--seed/--n`) or supplied as JSON lines (`--spec`); the full formats are in [SPEC.md](SPEC.md) §5.
+Each check returns violation rows as one column `v`, and declares the footprints it reads: `L:Label`, `R:TYPE`, `P:Label.prop`, `RP:TYPE.prop`. The declaration is what separates "your rule looked and missed it" from "no rule looks here", so keep it honest. Mutants can be generated (`--seed/--n`) or supplied as JSON lines (`--spec`); the full formats are in the [technical specification](docs/spec.md) §5.
 
 Commands and exit codes:
 
@@ -172,7 +172,7 @@ mutagraph suggest    --store S --checks C --ledger DIR --out NEW.json [--max-rul
 
 ## Benchmark: every number here is checked
 
-`./eval.sh` is a frozen benchmark. It builds a fixed LOTO fixture, generates 200 mutants from seeds 101–105, and compares Mutagraph's results with an independent reference implementation, mutant by mutant. It also checks that the source store is untouched, that the ledger re-opens in a separate process and agrees with the report, that runs are deterministic, and that the tests pass. It then reads the markers below and fails the README if any of them disagree with the reference:
+`./eval.sh` is a frozen benchmark ([spec §7](docs/spec.md#7-benchmark-evalsh)). It builds a fixed LOTO fixture, generates 200 mutants from seeds 101–105, and compares Mutagraph's results with an independent reference implementation, mutant by mutant. It also checks that the source store is untouched, that the ledger re-opens in a separate process and agrees with the report, that runs are deterministic, and that the tests pass. It then reads the markers below and fails the README if any of them disagree with the reference:
 
 <!-- claim:kill_rate_graph=0.625 -->
 <!-- claim:kill_rate_naive=0.0536 -->

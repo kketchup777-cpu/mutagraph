@@ -1,12 +1,12 @@
 # DESIGN.md: the Mutagraph HTML report
 
-Owner: Opus-Architect-Judge. Implementer: `src/mutagraph/report.py` (one static HTML file; inline CSS; at most ~40 lines of inline JS; no external fonts, scripts or images; works from `file://` with no network).
+Implemented in `src/mutagraph/report.py` (one static HTML file; inline CSS; at most ~40 lines of inline JS; no external fonts, scripts or images; works from `file://` with no network).
 
 ## 0. Why this page exists
 
 A judge opens `out/report.html` after running the quickstart. In **five seconds** they should understand one sentence: *"this suite catches X% of realistic corruptions, and here are the parts of the graph nobody is watching."* The signature object is the **survivor map**. Everything else on the page supports it.
 
-Audit of the current render (`eaef6fc`, quickstart seed 7, screenshots at 1440 and 390 px):
+Problems found in the first version of the report (quickstart seed 7, screenshots at 1440 and 390 px), and where this spec fixes them:
 
 | Issue | Seen | Fix in this spec |
 |---|---|---|
@@ -171,7 +171,7 @@ The hard rule is **no page-level horizontal scroll** (`html, body { overflow-x: 
 - `prefers-reduced-motion`: no transitions. There are no animations anyway.
 - `@media print`: white background, `--panel` → `#f6f8fa`, hatch kept, and the map is allowed to break across pages by row.
 
-## 7. Acceptance (DeepSeek: check before claiming done)
+## 7. Acceptance checks
 1. Render the quickstart run. Screenshot at 1440×1800 and 390×2400 with headless Chrome:
    `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --window-size=390,2400 --screenshot=out/m.png file://$PWD/out/report.html`
 2. At 390 px, `document.documentElement.scrollWidth <= 390` (check with `--dump-dom` plus a tiny inline script, or by eye on the screenshot: nothing clipped at the right edge).
