@@ -37,7 +37,7 @@ uv run mutagraph run --store examples/loto/plant.rl --checks examples/loto/check
 python3 -m http.server 8000 -d out   # then open the forwarded port 8000
 ```
 
-**3. Video (1:45, public YouTube):** https://youtu.be/QV2-WCnAZuU
+**3. Video (1:50, public YouTube):** https://youtu.be/cqCzqs_QV_4
 
 Screenshots are in `docs/img/`: `report-desktop.png`, `report-phone.png`,
 `explain.png`, `ledger-query.png`, `suggest-verify.png`, `mcp-ledger.png`,

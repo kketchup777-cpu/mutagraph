@@ -60,7 +60,7 @@ def test_every_docs_image_referenced_exists():
 def test_no_placeholders_remain_and_video_url_is_present():
     """All placeholders must be resolved and the published demo video URL linked."""
     assert "VIDEO_URL" not in SUBMISSION
-    assert "https://youtu.be/QV2-WCnAZuU" in SUBMISSION
+    assert "https://youtu.be/cqCzqs_QV_4" in SUBMISSION
     for stale in ("<YouTube/Vimeo link", "<YouTube or Vimeo link", "[README claim", "verified by `./eval.sh`]"):
         assert stale not in SUBMISSION, f"stale placeholder survived: {stale}"
 
