@@ -148,11 +148,12 @@ capture_explain() {
 
 # --- 2. the blind-spot ledger query -------------------------------------------
 capture_query() {
-  local q="MATCH (f:Footprint) WHERE NOT coalesce(f.descriptive, false) \
-WITH f, COUNT { (m:Mutant)-[:TOUCHES]->(f) } AS survivors WHERE survivors > 0 \
-RETURN f.key AS footprint, survivors ORDER BY survivors DESC, footprint"
-  say "DO_NOT_TRACK=1 relate --database .mutagraph/ledger --read-only \"$q\""
-  DO_NOT_TRACK=1 relate --database "$LEDGER" --read-only "$q" \
+  # The exact query the README documents, so the shot proves the documented output.
+  local q="MATCH (m:Mutant {class: 'SURVIVED_UNGUARDED'})-[:TOUCHES]->(f:Footprint) \
+WHERE NOT coalesce(f.descriptive, false) AND NOT EXISTS { (:Check)-[:READS]->(f) } \
+RETURN f.key AS footprint, count(m) AS survivors ORDER BY survivors DESC, footprint"
+  say "DO_NOT_TRACK=1 relate --database .mutagraph/ledger --read-only --markdown \"$q\""
+  DO_NOT_TRACK=1 relate --database "$LEDGER" --read-only --markdown "$q" \
     | sed -e '/^timings:/,$d'
   # The timings/plan-cache tail is per-machine noise; drop it rather than show a
   # number a reader could mistake for a benchmark.
