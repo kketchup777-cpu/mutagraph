@@ -1,10 +1,11 @@
 {
   "after": {
-    "checks": 45,
+    "checks": 42,
     "classes": {
       "EQUIVALENT_OK": 12,
       "KILLED": 52,
-      "SURVIVED_GUARDED": 4
+      "SURVIVED_GUARDED": 1,
+      "SURVIVED_UNGUARDED": 3
     },
     "graph_killed": 50,
     "kill_rate_graph": 0.8928571428571429,
@@ -53,7 +54,7 @@
     "observed:event-order": 3,
     "observed:label-floor": 2,
     "observed:path": 6,
-    "observed:profile": 8
+    "observed:profile": 5
   },
   "source_bytes_unchanged": true,
   "transitions": {
@@ -61,6 +62,7 @@
     "KILLED -> KILLED": 34,
     "SURVIVED_GUARDED -> KILLED": 11,
     "SURVIVED_UNGUARDED -> KILLED": 7,
-    "SURVIVED_UNGUARDED -> SURVIVED_GUARDED": 4
+    "SURVIVED_UNGUARDED -> SURVIVED_GUARDED": 1,
+    "SURVIVED_UNGUARDED -> SURVIVED_UNGUARDED": 3
   }
 }

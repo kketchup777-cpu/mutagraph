@@ -1,8 +1,8 @@
 [
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`assessedOn` IS NULL OR (x.`assessedOn` IS NOT NULL AND valueType(x.`assessedOn`) <> \"DATE NOT NULL\") OR x.`assessedOn` < date('2026-10-20') OR x.`assessedOn` > date('2026-11-23')) RETURN x.uid AS v",
-    "id": "S-profile-ab666f8be9c4d0a0",
+    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`assessedOn` < date('2026-10-20') OR x.`assessedOn` > date('2026-11-23') OR x.`assessedOn` IS NULL) RETURN x.uid AS v",
+    "id": "S-profile-e95cb7a5fbe91a20",
     "reads": [
       "L:Belief",
       "P:Belief.assessedOn",
@@ -14,24 +14,11 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`expiresOn` IS NULL OR (x.`expiresOn` IS NOT NULL AND valueType(x.`expiresOn`) <> \"DATE NOT NULL\") OR x.`expiresOn` < date('2026-10-27') OR x.`expiresOn` > date('2027-03-31')) RETURN x.uid AS v",
-    "id": "S-profile-2ae5e8269ce36394",
+    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`expiresOn` < date('2026-10-27') OR x.`expiresOn` > date('2027-03-31') OR x.`expiresOn` IS NULL) RETURN x.uid AS v",
+    "id": "S-profile-889b8dc85c70d083",
     "reads": [
       "L:Belief",
       "P:Belief.expiresOn",
-      "P:Belief.uid",
-      "R:CITES",
-      "R:DERIVED_FROM"
-    ],
-    "suite": "graph"
-  },
-  {
-    "clause": "observed:profile",
-    "cypher": "MATCH (x:`Belief`) WHERE EXISTS { (x)-[:`CITES`|`DERIVED_FROM`]-() } AND (x.`text` IS NULL OR (x.`text` IS NOT NULL AND valueType(x.`text`) <> \"STRING NOT NULL\")) RETURN x.uid AS v",
-    "id": "S-profile-b4d7f72a54582efa",
-    "reads": [
-      "L:Belief",
-      "P:Belief.text",
       "P:Belief.uid",
       "R:CITES",
       "R:DERIVED_FROM"
@@ -53,34 +40,6 @@
     "id": "S-label-floor-7d3aa3a572bd6b11",
     "reads": [
       "L:Source"
-    ],
-    "suite": "graph"
-  },
-  {
-    "clause": "observed:profile",
-    "cypher": "MATCH (x:`Source`) WHERE EXISTS { (x)-[:`CITES`|`CONSULTED`|`IN_SCOPE`]-() } AND (x.`edition` IS NULL OR (x.`edition` IS NOT NULL AND valueType(x.`edition`) <> \"STRING NOT NULL\")) RETURN x.uid AS v",
-    "id": "S-profile-2d6d75a7c41bf400",
-    "reads": [
-      "L:Source",
-      "P:Source.edition",
-      "P:Source.uid",
-      "R:CITES",
-      "R:CONSULTED",
-      "R:IN_SCOPE"
-    ],
-    "suite": "graph"
-  },
-  {
-    "clause": "observed:profile",
-    "cypher": "MATCH (x:`ToolScope`) WHERE EXISTS { (x)-[:`GRANTS_SCOPE`|`IN_SCOPE`|`USED_SCOPE`]-() } AND (x.`collection` IS NULL OR (x.`collection` IS NOT NULL AND valueType(x.`collection`) <> \"STRING NOT NULL\")) RETURN x.uid AS v",
-    "id": "S-profile-c4eaab2284dccde1",
-    "reads": [
-      "L:ToolScope",
-      "P:ToolScope.collection",
-      "P:ToolScope.uid",
-      "R:GRANTS_SCOPE",
-      "R:IN_SCOPE",
-      "R:USED_SCOPE"
     ],
     "suite": "graph"
   },
@@ -132,8 +91,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE (r.`confidence` IS NULL OR (r.`confidence` IS NOT NULL AND valueType(r.`confidence`) <> \"FLOAT NOT NULL\") OR r.`confidence` < 0.86 OR r.`confidence` > 0.97) RETURN r.rid AS v",
-    "id": "S-profile-47cb9d1730a3aa4b",
+    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE (r.`confidence` < 0.86 OR r.`confidence` > 0.97 OR r.`confidence` IS NULL) RETURN r.rid AS v",
+    "id": "S-profile-ce378b69fd6b509c",
     "reads": [
       "R:CITES",
       "RP:CITES.confidence",
@@ -143,8 +102,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE (r.`verifiedOn` IS NULL OR (r.`verifiedOn` IS NOT NULL AND valueType(r.`verifiedOn`) <> \"DATE NOT NULL\") OR r.`verifiedOn` < date('2026-10-20') OR r.`verifiedOn` > date('2026-11-23')) RETURN r.rid AS v",
-    "id": "S-profile-7d3c6d0352fef36c",
+    "cypher": "MATCH (a)-[r:`CITES`]->(b) WHERE (r.`verifiedOn` < date('2026-10-20') OR r.`verifiedOn` > date('2026-11-23') OR r.`verifiedOn` IS NULL) RETURN r.rid AS v",
+    "id": "S-profile-1a6c45119e3ece7d",
     "reads": [
       "R:CITES",
       "RP:CITES.rid",
@@ -287,8 +246,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (a)-[r:`GRANTS_SCOPE`]->(b) WHERE (r.`expiresOn` IS NULL OR (r.`expiresOn` IS NOT NULL AND valueType(r.`expiresOn`) <> \"DATE NOT NULL\") OR r.`expiresOn` < date('2026-10-31') OR r.`expiresOn` > date('2027-03-31')) RETURN r.rid AS v",
-    "id": "S-profile-b6a28c3055980af2",
+    "cypher": "MATCH (a)-[r:`GRANTS_SCOPE`]->(b) WHERE (r.`expiresOn` < date('2026-10-31') OR r.`expiresOn` > date('2027-03-31') OR r.`expiresOn` IS NULL) RETURN r.rid AS v",
+    "id": "S-profile-740eef85eda2a7f6",
     "reads": [
       "R:GRANTS_SCOPE",
       "RP:GRANTS_SCOPE.expiresOn",

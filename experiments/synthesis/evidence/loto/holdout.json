@@ -4,12 +4,12 @@
       "after": {
         "control_false_alarms": 0,
         "controls": 14,
-        "graph_killed": 75,
+        "graph_killed": 72,
         "mutants": 98,
         "semantic": 84,
-        "survived_guarded": 9,
+        "survived_guarded": 12,
         "survived_unguarded": 0,
-        "union_killed": 75
+        "union_killed": 72
       },
       "before": {
         "control_false_alarms": 0,
@@ -123,19 +123,19 @@
         "s105-m036"
       ],
       "heldout_size": 98,
-      "proposal_count": 44,
+      "proposal_count": 41,
       "training_size": 102
     },
     {
       "after": {
         "control_false_alarms": 0,
         "controls": 18,
-        "graph_killed": 74,
+        "graph_killed": 70,
         "mutants": 102,
         "semantic": 84,
-        "survived_guarded": 10,
+        "survived_guarded": 14,
         "survived_unguarded": 0,
-        "union_killed": 74
+        "union_killed": 70
       },
       "before": {
         "control_false_alarms": 0,
@@ -253,7 +253,7 @@
         "s105-m039"
       ],
       "heldout_size": 102,
-      "proposal_count": 48,
+      "proposal_count": 45,
       "training_size": 98
     }
   ],
@@ -261,12 +261,12 @@
     "after": {
       "control_false_alarms": 0,
       "controls": 32,
-      "graph_killed": 149,
+      "graph_killed": 142,
       "mutants": 200,
       "semantic": 168,
-      "survived_guarded": 19,
+      "survived_guarded": 26,
       "survived_unguarded": 0,
-      "union_killed": 149
+      "union_killed": 142
     },
     "before": {
       "control_false_alarms": 0,

@@ -14,7 +14,7 @@ import relate
 
 if __package__:
     from .synth import synthesize
-else:  # unittest discover -s experiments/moonshot_synthesis
+else:  # unittest discover -s experiments/synthesis
     from synth import synthesize
 
 

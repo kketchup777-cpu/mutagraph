@@ -1,13 +1,13 @@
 {
   "after": {
-    "checks": 75,
+    "checks": 72,
     "classes": {
       "EQUIVALENT_OK": 32,
-      "KILLED": 155,
-      "SURVIVED_GUARDED": 13
+      "KILLED": 148,
+      "SURVIVED_GUARDED": 20
     },
-    "graph_killed": 155,
-    "kill_rate_graph": 0.9226190476190477,
+    "graph_killed": 148,
+    "kill_rate_graph": 0.8809523809523809,
     "kill_rate_naive": 0.05357142857142857,
     "mutants": 200,
     "naive_killed": 9,
@@ -35,7 +35,7 @@
     "nodes": 43,
     "relationships": 63
   },
-  "graph_kills_without_new_floors": 152,
+  "graph_kills_without_new_floors": 145,
   "ops": {
     "ADD_REL": 18,
     "DEL_NODE": 17,
@@ -53,15 +53,15 @@
     "observed:event-order": 1,
     "observed:label-floor": 4,
     "observed:path": 4,
-    "observed:profile": 6,
-    "observed:role-value": 6
+    "observed:profile": 5,
+    "observed:role-value": 4
   },
   "source_bytes_unchanged": true,
   "transitions": {
     "EQUIVALENT_OK -> EQUIVALENT_OK": 32,
     "KILLED -> KILLED": 105,
-    "SURVIVED_GUARDED -> KILLED": 43,
-    "SURVIVED_GUARDED -> SURVIVED_GUARDED": 10,
+    "SURVIVED_GUARDED -> KILLED": 36,
+    "SURVIVED_GUARDED -> SURVIVED_GUARDED": 17,
     "SURVIVED_UNGUARDED -> KILLED": 7,
     "SURVIVED_UNGUARDED -> SURVIVED_GUARDED": 3
   }

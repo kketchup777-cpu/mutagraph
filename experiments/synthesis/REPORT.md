@@ -1,18 +1,20 @@
 # What did the new checks actually catch?
 
-On the frozen LOTO deck, adding the synthesized rules caught **50 more semantic mutants: 105/168 → 155/168 (62.50% → 92.26%)**. On the separately authored [agent-memory graph](../../examples/agent_memory/README.md), the same synthesizer raised graph-suite kills from **31/56 to 50/56 (55.36% → 89.29%)**. No equivalent control changed a result on either deck. These are paired replays of the mutants that informed synthesis, not estimates of production accuracy.
+On the frozen LOTO deck, adding the synthesized rules caught **43 more semantic mutants: 105/168 → 148/168 (62.50% → 88.10%)**. On the separately authored [agent-memory graph](../../examples/agent_memory/README.md), the same synthesizer raised graph-suite kills from **31/56 to 50/56 (55.36% → 89.29%)**. No equivalent control changed a result on either deck. These are paired replays of the mutants that informed synthesis, not estimates of production accuracy.
 
 | §5.4 measure | LOTO before | LOTO after | Agent memory before | Agent memory after |
 |---|---:|---:|---:|---:|
-| Checks (graph + naive) | 15 | 75 | 5 | 45 |
-| Semantic mutants killed by graph checks | 105/168 | 155/168 | 31/56 | 50/56 |
+| Checks (graph + naive) | 15 | 72 | 5 | 42 |
+| Semantic mutants killed by graph checks | 105/168 | 148/168 | 31/56 | 50/56 |
 | Semantic mutants killed by naive checks | 9/168 | 9/168 | 7/56 | 7/56 |
-| KILLED by either suite | 105 | 155 | 34 | 52 |
-| SURVIVED_GUARDED | 53 | 13 | 11 | 4 |
-| SURVIVED_UNGUARDED | 10 | 0 | 11 | 0 |
+| KILLED by either suite | 105 | 148 | 34 | 52 |
+| SURVIVED_GUARDED | 53 | 20 | 11 | 1 |
+| SURVIVED_UNGUARDED | 10 | 0 | 11 | 3 |
 | EQUIVALENT_FALSE_ALARM / equivalent controls | 0/32 | 0/32 | 0/12 | 0/12 |
 
-**Coverage is not detection.** Of the 10 originally unguarded LOTO survivors, 7 were killed: all 5 touching `SATISFIES` and 2 of 5 touching `AFFECTED_BY`. The other 3 `AFFECTED_BY` changes still satisfied the observed bounds. Of the 53 guarded survivors, 43 were killed. On agent memory, 11 of 11 guarded and 7 of 11 unguarded survivors were killed. The other 4 include a change to the meaning of a belief's free text; a type check cannot detect that.
+**Coverage is not detection.** Of the 10 originally unguarded LOTO survivors, 7 were killed and 3 gained a reader that still misses them, so the unguarded count reaches 0 without the catch rate reaching 100%. Of the 53 guarded survivors, 36 were killed. On agent memory, 11 of 11 guarded survivors were killed, and of 11 unguarded, 7 were killed, 1 gained a missing reader and 3 stayed unread. The ones that survive include a change to the meaning of a belief's free text; a value-pinning check cannot detect that.
+
+**This is the second set of numbers.** An earlier version of the synthesizer emitted null/type-only profile rules; those guards read a footprint without being able to notice a drift, so they scored 155/168 while killing nothing real. They were replaced with rules that pin an observed value or abstain, which is why the LOTO figure is 88.1% rather than 92.3%. The lower number is the honest one.
 
 ## Reproduce from this checkout
 
@@ -22,7 +24,7 @@ Run in the repository root with the Relate **1.5.0** CLI on `PATH`. `PY` below u
 export DO_NOT_TRACK=1 RELATE_TELEMETRY=off PYTHONDONTWRITEBYTECODE=1
 MAIN=$(git rev-parse --show-toplevel)
 PY="$MAIN/eval/.venv/bin/python"
-X="$MAIN/experiments/moonshot_synthesis"
+X="$MAIN/experiments/synthesis"
 D=$(mktemp -d)
 "$PY" "$X/verify_lift.py" --out "$D/run"
 "$PY" -m unittest discover -s "$X" -v
@@ -47,18 +49,18 @@ One timed run (Python 3.12, `relate-db==1.5.0`, median per mutant **including ro
 
 ## What was synthesized
 
-Full, exact Cypher, IDs, `suite`, `clause` and declared `reads` for **every** proposal: [LOTO: 60 rules](evidence/loto/rules.json) · [agent memory: 40 rules](evidence/agent_memory/rules.json). Corresponding [LOTO metrics](evidence/loto/metrics.json) and [memory metrics](evidence/agent_memory/metrics.json) include operator histograms, transitions and input hashes. The `observed:*` clauses name hypotheses mined from a snapshot, **not** OSHA citations or permission policies.
+Full, exact Cypher, IDs, `suite`, `clause` and declared `reads` for **every** proposal: [LOTO: 57 rules](evidence/loto/rules.json) · [agent memory: 37 rules](evidence/agent_memory/rules.json). Corresponding [LOTO metrics](evidence/loto/metrics.json) and [memory metrics](evidence/agent_memory/metrics.json) include operator histograms, transitions and input hashes. The `observed:*` clauses name hypotheses mined from a snapshot, **not** OSHA citations or permission policies.
 
 | Family | LOTO | Memory | Evidence and limitation |
 |---|---:|---:|---|
 | Degree | 26 | 14 | Min/max incoming or outgoing typed degree across connected members of an endpoint label. Counts use `WITH`. A lightly connected and a heavily connected member need not have the same degree. |
 | Edge floor / label floor | 13 / 4 | 7 / 2 | A count below its clean value emits a row. Useful for deletion, including loss of an isolated entity; additions alone cannot breach a floor. These are inventory sentinels, not business rules. |
 | Path | 4 | 6 | Each observed edge has an independent typed two-hop witness for the **same endpoints**. Requires ≥2 distinct pairs and contrast pairs; rejects paths that also reach more than half the contrasts. |
-| Profile | 6 | 8 | Required presence when complete; scalar type and observed numeric/date bounds; small repeated string categories. A high-cardinality string is not pinned to its contents. |
-| Conditional value | 6 | 0 | Repeated role/value agreement among members with a given incoming/outgoing relationship. Does not turn a mixed role assignment into an enum constant. |
+| Profile | 5 | 5 | Required presence when complete; scalar type and observed numeric/date bounds; small repeated string categories. A high-cardinality string is not pinned to its contents. |
+| Conditional value | 4 | 0 | Repeated role/value agreement among members with a given incoming/outgoing relationship. Does not turn a mixed role assignment into an enum constant. |
 | Event order | 1 | 3 | Compare dated relationships to dates on a shared endpoint; at least two clean observations must support an ordering. No system clock. |
 
-The miner can also propose a reference check if multiple string values all resolve to UIDs of one label. No such rule was emitted in these two runs. As an ablation, discarding **all new inventory floors** from the per-check kill lists still gives **152/168 (90.48%)** graph kills on LOTO and **48/56 (85.71%)** on memory. The former clears the 90% target without counting those sentinels.
+The miner can also propose a reference check if multiple string values all resolve to UIDs of one label. No such rule was emitted in these two runs. As an ablation, discarding **all new inventory floors** from the per-check kill lists still gives **145/168 (86.31%)** graph kills on LOTO and **48/56 (85.71%)** on memory, so the lift does not depend on those sentinels.
 
 Two generated rules, formatted for reading:
 
@@ -85,10 +87,10 @@ The 32 LOTO controls comprise 20 orphan additions and 12 cosmetic edits. The 12 
 
 | Pooled held-out IDs | Graph kills (before → after) | Unguarded | Equivalent alarms |
 |---|---:|---:|---:|
-| [LOTO](evidence/loto/holdout.json) | 105 → 149 / 168 (88.69% after) | 10 → 0 | 0/32 |
+| [LOTO](evidence/loto/holdout.json) | 105 → 142 / 168 (84.52% after) | 10 → 0 | 0/32 |
 | [Memory](evidence/agent_memory/holdout.json) | 31 → 39 / 56 (69.64% after) | 11 → 7 | 0/12 |
 
-The 90% LOTO claim applies to the **full-report repair**, not either held-out fold. A rare survivor footprint discovered in only one fold cannot guide mining for that fold. Reproduce the two-fold measurement with the same environment as above and a clean LOTO `.rl` (e.g. the benchmark source under `eval/out/` in the primary checkout):
+The 88.1% LOTO figure applies to the **full-report repair**, not either held-out fold, and the held-out number is lower for a structural reason: a rare survivor footprint that appears in only one fold cannot guide mining for that fold. `mutagraph folds --store … --checks … --spec …` reproduces both rows. Reproduce the two-fold measurement with the same environment as above and a clean LOTO `.rl` (e.g. the benchmark source under `eval/out/` in the primary checkout):
 
 ```sh
 PLANT="$MAIN/eval/out/source.rl"

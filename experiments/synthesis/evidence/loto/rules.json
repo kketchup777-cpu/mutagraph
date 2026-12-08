@@ -10,8 +10,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } AND (x.`role` IS NULL OR (x.`role` IS NOT NULL AND valueType(x.`role`) <> \"STRING NOT NULL\") OR NOT (x.`role` IN [\"affected\", \"authorized\"])) RETURN x.uid AS v",
-    "id": "S-profile-db66ad6b93ac8474",
+    "cypher": "MATCH (x:`Employee`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`ASSIGNED_TO`|`INSPECTED`|`PERFORMED`|`TRAINED_ON`]-() } AND (NOT (x.`role` IN [\"affected\", \"authorized\"]) OR x.`role` IS NULL) RETURN x.uid AS v",
+    "id": "S-profile-716b59b655a7aaab",
     "reads": [
       "L:Employee",
       "P:Employee.role",
@@ -99,8 +99,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (x:`Inspection`) WHERE EXISTS { (x)-[:`INSPECTED`|`OF`|`SATISFIES`]-() } AND (x.`date` IS NULL OR (x.`date` IS NOT NULL AND valueType(x.`date`) <> \"DATE NOT NULL\") OR x.`date` < date('2026-02-20') OR x.`date` > date('2026-09-02')) RETURN x.uid AS v",
-    "id": "S-profile-3bbcce7aaffe685e",
+    "cypher": "MATCH (x:`Inspection`) WHERE EXISTS { (x)-[:`INSPECTED`|`OF`|`SATISFIES`]-() } AND (x.`date` < date('2026-02-20') OR x.`date` > date('2026-09-02') OR x.`date` IS NULL) RETURN x.uid AS v",
+    "id": "S-profile-13a3ab662e77cee0",
     "reads": [
       "L:Inspection",
       "P:Inspection.date",
@@ -122,56 +122,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } AND (x.`cordAndPlug` IS NULL OR (x.`cordAndPlug` IS NOT NULL AND valueType(x.`cordAndPlug`) <> \"BOOLEAN NOT NULL\")) RETURN x.uid AS v",
-    "id": "S-profile-40d7ea7b2d7c822a",
-    "reads": [
-      "L:Machine",
-      "P:Machine.cordAndPlug",
-      "P:Machine.uid",
-      "R:AFFECTED_BY",
-      "R:COVERS",
-      "R:EXEMPT_UNDER",
-      "R:HAS_SOURCE",
-      "R:ON"
-    ],
-    "suite": "graph"
-  },
-  {
-    "clause": "observed:role-value",
-    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } AND EXISTS { (x)<-[:`COVERS`]-() } AND (x.`cordAndPlug` IS NULL OR x.`cordAndPlug` <> false) RETURN x.uid AS v",
-    "id": "S-role-value-692244b82a13463e",
-    "reads": [
-      "L:Machine",
-      "P:Machine.cordAndPlug",
-      "P:Machine.uid",
-      "R:AFFECTED_BY",
-      "R:COVERS",
-      "R:EXEMPT_UNDER",
-      "R:HAS_SOURCE",
-      "R:ON"
-    ],
-    "suite": "graph"
-  },
-  {
-    "clause": "observed:role-value",
-    "cypher": "MATCH (x:`Machine`) WHERE EXISTS { (x)-[:`AFFECTED_BY`|`COVERS`|`EXEMPT_UNDER`|`HAS_SOURCE`|`ON`]-() } AND EXISTS { (x)<-[:`ON`]-() } AND (x.`cordAndPlug` IS NULL OR x.`cordAndPlug` <> false) RETURN x.uid AS v",
-    "id": "S-role-value-d122072b3eadf9cc",
-    "reads": [
-      "L:Machine",
-      "P:Machine.cordAndPlug",
-      "P:Machine.uid",
-      "R:AFFECTED_BY",
-      "R:COVERS",
-      "R:EXEMPT_UNDER",
-      "R:HAS_SOURCE",
-      "R:ON"
-    ],
-    "suite": "graph"
-  },
-  {
-    "clause": "observed:profile",
-    "cypher": "MATCH (x:`Procedure`) WHERE EXISTS { (x)-[:`COVERS`|`IMPLEMENTS`|`ISOLATES`|`OF`|`TRAINED_ON`|`USES`]-() } AND (x.`revised` IS NULL OR (x.`revised` IS NOT NULL AND valueType(x.`revised`) <> \"DATE NOT NULL\") OR x.`revised` < date('2025-06-01') OR x.`revised` > date('2026-07-01')) RETURN x.uid AS v",
-    "id": "S-profile-2408ab3f81d7f246",
+    "cypher": "MATCH (x:`Procedure`) WHERE EXISTS { (x)-[:`COVERS`|`IMPLEMENTS`|`ISOLATES`|`OF`|`TRAINED_ON`|`USES`]-() } AND (x.`revised` < date('2025-06-01') OR x.`revised` > date('2026-07-01') OR x.`revised` IS NULL) RETURN x.uid AS v",
+    "id": "S-profile-8dad7845e75b295c",
     "reads": [
       "L:Procedure",
       "P:Procedure.revised",
@@ -196,8 +148,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (x:`WorkOrder`) WHERE EXISTS { (x)-[:`ON`|`PERFORMED`|`USES`]-() } AND (x.`date` IS NULL OR (x.`date` IS NOT NULL AND valueType(x.`date`) <> \"DATE NOT NULL\") OR x.`date` < date('2026-11-03') OR x.`date` > date('2026-11-20')) RETURN x.uid AS v",
-    "id": "S-profile-96d63b206dd1f488",
+    "cypher": "MATCH (x:`WorkOrder`) WHERE EXISTS { (x)-[:`ON`|`PERFORMED`|`USES`]-() } AND (x.`date` < date('2026-11-03') OR x.`date` > date('2026-11-20') OR x.`date` IS NULL) RETURN x.uid AS v",
+    "id": "S-profile-8104b5141904f590",
     "reads": [
       "L:WorkOrder",
       "P:WorkOrder.date",
@@ -692,8 +644,8 @@
   },
   {
     "clause": "observed:profile",
-    "cypher": "MATCH (a)-[r:`TRAINED_ON`]->(b) WHERE (r.`date` IS NULL OR (r.`date` IS NOT NULL AND valueType(r.`date`) <> \"DATE NOT NULL\") OR r.`date` < date('2025-08-20') OR r.`date` > date('2026-08-01')) RETURN r.rid AS v",
-    "id": "S-profile-66703d0bae10eba5",
+    "cypher": "MATCH (a)-[r:`TRAINED_ON`]->(b) WHERE (r.`date` < date('2025-08-20') OR r.`date` > date('2026-08-01') OR r.`date` IS NULL) RETURN r.rid AS v",
+    "id": "S-profile-c7ed606ab9bc05e6",
     "reads": [
       "R:TRAINED_ON",
       "RP:TRAINED_ON.date",

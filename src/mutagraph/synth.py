@@ -1,6 +1,6 @@
 """Mine §5.2 guard checks from survivor footprints, on a private clone.
 
-This is the productized port of ``experiments/moonshot_synthesis/synth.py``. The
+This is the productized port of ``experiments/synthesis/synth.py``. The
 mining rules are the experiment's, unchanged: the same six families, the same
 candidate order, the same ids derived from a hash of the Cypher text. What moved
 is the plumbing — store access goes through :mod:`mutagraph.store` so the source
@@ -182,7 +182,7 @@ def _path_hop(typ: str, forward: bool) -> str:
 
 
 # ---------------------------------------------------------------------------
-# motif mining (ported from experiments/moonshot_synthesis/motifs.py)
+# motif mining (ported from experiments/synthesis/motifs.py)
 # ---------------------------------------------------------------------------
 
 
