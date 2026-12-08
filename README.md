@@ -1,5 +1,7 @@
 # Mutagraph
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/kketchup777-cpu/mutagraph)
+
 **Mutation testing for the Cypher rules your agents trust.**
 
 Teams now put graph checks in front of agents: compliance gates, agent-memory hygiene, release and permit checks. Those checks are written once and then trusted. Nobody tests whether they would notice if the graph underneath were wrong. Mutagraph is that test. It makes hundreds of small, realistic corruptions to a copy of your [Relate](https://relatedb.ai) store (a deleted `LOCKED` edge, a backdated training date, an inspector swapped for the person they inspect), re-runs every check after each one, and tells you which corruptions no rule caught and *why*: the rule looked and missed it, or no rule looks there at all. It is for the engineer who owns a graph guard suite and wants a number for how good it is, plus a list of what to fix.
@@ -22,6 +24,8 @@ uv sync                                                  # installs relate-db==1
 ```
 
 If `relate` is not found afterwards, run `export PATH="$HOME/.local/bin:$PATH"`. Tested with relate **1.5.0**. No API keys, no server, no network at run time. Usage metrics are switched off in every script (`DO_NOT_TRACK=1`).
+
+Prefer not to install anything? The badge above opens a GitHub Codespace that runs the same four steps for you (`.devcontainer/`, Python 3.12 + uv + the signed relate CLI, then `uv sync` and a smoke run), so it is ready when the editor opens. It needs a Debian 13 base image because the CLI links against glibc 2.39 — `python:3.12-trixie`, pinned in `devcontainer.json`.
 
 ## Quickstart (3 commands)
 
