@@ -20,3 +20,6 @@ smoke_test/SMOKE_RESULT.txt
 smoke_test/.venv/
 *.log
 .pipi/
+
+# generated demo site (scripts/build_site.sh; the Pages workflow rebuilds it)
+site/

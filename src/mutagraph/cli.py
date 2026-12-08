@@ -670,6 +670,7 @@ def cmd_suggest(args: argparse.Namespace) -> int:
             n=args.n if args.verify else None,
             as_json=args.json,
             wide=args.wide,
+            html_after_path=args.html_after,
         )
     except SuggestionError as exc:
         _err(str(exc))
@@ -771,6 +772,13 @@ def build_parser() -> argparse.ArgumentParser:
     sugg.add_argument(
         "--html",
         help="existing HTML report to annotate with the proposals (optional)",
+    )
+    sugg.add_argument(
+        "--html-after",
+        help=(
+            "write the annotated report to this new path instead of overwriting "
+            "--html, so the page before suggest is kept beside the page after"
+        ),
     )
     sugg.add_argument(
         "--wide",

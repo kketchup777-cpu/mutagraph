@@ -17,7 +17,9 @@ from mutagraph import __version__
 from mutagraph.cli import EXIT_OK, EXIT_STORE, EXIT_SUITE, EXIT_USAGE, main
 
 
-_LOTO_CHECKS = Path(__file__).resolve().parents[1] / "examples" / "loto" / "checks.json"
+_ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = _ROOT / "examples"
+_LOTO_CHECKS = EXAMPLES / "loto" / "checks.json"
 
 
 @pytest.fixture()
@@ -600,3 +602,70 @@ def test_folds_splits_ids_and_never_lifts_by_construction(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "pooled held-out:" in out
     assert "scope:" in out
+
+
+def test_html_after_keeps_the_before_page_untouched(tmp_path):
+    """`--html-after` must publish a real before/after pair, not two copies.
+
+    A "before -> after" view is only honest if the before page is exactly what
+    `run` wrote. Annotating both files would show two identical pages under a
+    heading that promises a difference.
+    """
+    from mutagraph.cli import main
+
+    ledger = tmp_path / "ledger"
+    before = tmp_path / "before.html"
+    assert (
+        main(
+            [
+                "run",
+                "--store", str(EXAMPLES / "loto" / "plant.rl"),
+                "--checks", str(_LOTO_CHECKS),
+                "--seed", "7", "--n", "40",
+                "--ledger", str(ledger),
+                "--report", str(tmp_path / "r.json"),
+                "--html", str(before),
+                "--quiet",
+            ]
+        )
+        == 0
+    )
+    written = before.read_bytes()
+
+    after = tmp_path / "after.html"
+    out = tmp_path / "aug.json"
+    assert (
+        main(
+            [
+                "suggest",
+                "--store", str(EXAMPLES / "loto" / "plant.rl"),
+                "--checks", str(_LOTO_CHECKS),
+                "--ledger", str(ledger),
+                "--out", str(out),
+                "--verify", "--seed", "7", "--n", "40",
+                "--html", str(before),
+                "--html-after", str(after),
+            ]
+        )
+        == 0
+    )
+    assert after.is_file()
+    # The page `run` wrote is byte-identical afterwards.
+    assert before.read_bytes() == written, "`--html` was modified despite --html-after"
+    assert after.read_bytes() != written, "the annotated copy is identical to the before page"
+
+
+def test_html_after_requires_html(tmp_path):
+    from mutagraph.cli import main
+
+    code = main(
+        [
+            "suggest",
+            "--store", str(EXAMPLES / "loto" / "plant.rl"),
+            "--checks", str(_LOTO_CHECKS),
+            "--ledger", str(tmp_path / "nope"),
+            "--out", str(tmp_path / "x.json"),
+            "--html-after", str(tmp_path / "a.html"),
+        ]
+    )
+    assert code == EXIT_USAGE

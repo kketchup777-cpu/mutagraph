@@ -292,6 +292,7 @@ def _commit(
     html_path: str | None,
     stream,
     html_after: dict | None = None,
+    annotated_path: str | None = None,
 ) -> None:
     """Write the augmented suite, record the proposals, annotate the report.
 
@@ -303,7 +304,15 @@ def _commit(
         json.dump(augmented, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
     write_suggestions_to_ledger(ledger_path, kept, run_id="suggest")
-    if html_path:
+    if html_path and annotated_path:
+        # Two files, two meanings: `--html` stays exactly as `run` wrote it, and the
+        # annotated copy is the "after". Annotating both would publish two identical
+        # pages under a before/after heading, which would be a lie about the diff.
+        import shutil
+
+        shutil.copyfile(html_path, annotated_path)
+        _refresh_html(annotated_path, ledger_path, kept, stream, html_after)
+    elif html_path:
         _refresh_html(html_path, ledger_path, kept, stream, html_after)
 
 
@@ -346,7 +355,12 @@ def _refresh_html(
         return
     report = build_report(campaign)
     write_html_report(html_path, campaign, report, proposals, after=after)
-    print(f"annotated {os.path.abspath(html_path)}", file=stream)
+    # stdout belongs to the document in --json mode, so a progress note must go to
+    # stderr or it corrupts the JSON a caller is piping into jq.
+    print(
+        f"annotated {os.path.abspath(html_path)}",
+        file=sys.stderr if stream is sys.stdout else stream,
+    )
 
 
 def _verify_specs(
@@ -590,6 +604,7 @@ def run_suggest(
     out_path: str,
     max_rules: int | None = None,
     html_path: str | None = None,
+    html_after_path: str | None = None,
     spec_path: str | None = None,
     seed: int | None = None,
     n: int | None = None,
@@ -604,6 +619,10 @@ def run_suggest(
         raise SuggestionError(f"store not found: {store_path}")
     if not os.path.isfile(checks_path):
         raise SuggestionError(f"checks file not found: {checks_path}")
+    if html_after_path and not html_path:
+        raise SuggestionError(
+            "--html-after writes the annotated copy of the page given to --html; pass both"
+        )
     if not os.path.isdir(ledger_path):
         raise SuggestionError(
             f"ledger not found: {ledger_path} (run `mutagraph run --ledger …` first)"
@@ -809,6 +828,7 @@ def run_suggest(
         html_path,
         stream,
         after_summary,
+        html_after_path,
     )
     if as_json:
         print(json.dumps(document, indent=1, sort_keys=True), file=stream)

@@ -1,0 +1,83 @@
+name: Pages
+
+# Builds the demo site from a real run and publishes it. The site is generated, not
+# committed: the repository holds the recipe (scripts/build_site.sh) and the
+# workflow rebuilds it on every push, so the published pages can never drift from
+# the code that produced them.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer push supersedes an in-flight one.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.13"
+
+      - name: Install the relate CLI 1.5.0
+        # Same source and the same pin as `.devcontainer/post-create.sh`: the signed
+        # release installer, then assert the version so a newer release cannot
+        # silently change the numbers the site reports.
+        run: |
+          curl -sSfL https://relatedb.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          relate --version
+          relate --version | grep -q '1\.5\.0' || {
+            echo "expected relate 1.5.0, got: $(relate --version)" >&2
+            exit 1
+          }
+
+      - name: uv sync
+        run: uv sync --frozen
+
+      - name: Build the site
+        env:
+          DO_NOT_TRACK: "1"
+          RELATE_TELEMETRY: "off"
+        run: bash scripts/build_site.sh
+
+      - name: Check the site is self-contained
+        run: |
+          # No external assets, and the links the landing page offers must exist.
+          ! grep -RE 'src="https?://|url\(https?://|@import url\(' site/*.html
+          for f in report.html report-after.html report-agent-memory.html; do
+            test -s "site/$f" || { echo "missing site/$f" >&2; exit 1; }
+            grep -q "href=\"$f\"" site/index.html || {
+              echo "index.html does not link $f" >&2; exit 1
+            }
+          done
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
