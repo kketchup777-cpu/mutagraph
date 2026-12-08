@@ -170,6 +170,16 @@ def write_ledger(path: str, campaign) -> str:
                     for key in c["reads"]
                 ],
             )
+            # The `descriptive` declaration belongs in the graph, not only in the
+            # checks file: the CLI counts a survivor there as "intentionally unread",
+            # and a reader querying the ledger must be able to apply the same rule or
+            # the query cannot reproduce the number the tool prints.
+            _batch(
+                conn,
+                "UNWIND $rows AS row MERGE (f:Footprint {key: row.key}) "
+                "SET f.descriptive = true",
+                [{"key": key} for key in sorted(set(suite.descriptive))],
+            )
             _batch(
                 conn,
                 "UNWIND $rows AS row MATCH (c:Check {id: row.id}), (cl:Clause {uid: row.clause}) "

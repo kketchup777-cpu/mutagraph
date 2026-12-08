@@ -44,7 +44,8 @@ python3 -m http.server 8000 -d out   # then open the forwarded port 8000
 **3. Video (1–2 min):** `VIDEO_URL`
 
 Screenshots are in `docs/img/`: `report-desktop.png`, `report-phone.png`,
-`explain.png`, `suggest-verify.png`, `mcp-ledger.png`, `eval.png`. The 390 px phone
+`explain.png`, `ledger-query.png`, `suggest-verify.png`, `mcp-ledger.png`,
+`eval.png`. The 390 px phone
 render was measured at `scrollWidth == clientWidth == 390`, so nothing is clipped.
 
 ---

@@ -49,7 +49,7 @@ bash examples/agent_memory/demo.sh >/dev/null
 
 ## 3. Screenshots for Devpost
 
-All six images in `docs/img/` exist and are committed. The two report renders
+All seven images in `docs/img/` exist and are committed. The two report renders
 come from Playwright with a real device profile (not `--window-size`, which
 headless Chrome clamps to a 500 px minimum and so produces a clipped phone shot):
 
@@ -94,11 +94,13 @@ bash scripts/capture_docs_images.sh explain suggest-verify   # just these
 ```
 
 1. `explain.png` — `mutagraph explain --mutant s7-m025`.
-2. `suggest-verify.png` — the `suggest --verify` before → after block, including the
+2. `ledger-query.png` — the README's blind-spot Cypher, returning exactly the five
+   rows that sum to the 12 blind spots `run` reports.
+3. `suggest-verify.png` — the `suggest --verify` before → after block, including the
    blind-spot split line.
-3. `mcp-ledger.png` — the real `relate serve --mcp` server answering `read_cypher`
+4. `mcp-ledger.png` — the real `relate serve --mcp` server answering `read_cypher`
    with the read-only notice visible.
-4. `eval.png` — the last lines of `./eval.sh`, ending in `SCORE 100.0`.
+5. `eval.png` — the last lines of `./eval.sh`, ending in `SCORE 100.0`.
 
 ## 4. Upload checklist
 - Video ≤ 2:00, public or unlisted on YouTube or Vimeo, playable without login. No copyrighted music.

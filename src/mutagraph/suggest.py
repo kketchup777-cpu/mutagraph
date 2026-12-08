@@ -215,13 +215,25 @@ def verify_lift(
     # unguarded before and say what happened to it. A mutant that merely gained a
     # reader which still does not notice it (SURVIVED_GUARDED) has not been caught,
     # and a reader of the summary deserves to see the difference.
+    #
+    # A "blind spot" means here what it means everywhere else in the tool and in the
+    # HTML: a survivor on a footprint no check reads *and* the author did not declare
+    # descriptive. Survivors on descriptive footprints are reported on the same line as
+    # a separate count, never folded into the headline -- one word, one meaning.
+    descriptive_keys = set(after.suite.descriptive) or set(before.suite.descriptive)
     after_by_id = {m.id: m for m in after.mutants}
     transitions: dict[str, int] = {}
     killed_from_unguarded = 0
     still_missed = 0
+    actionable_before = 0
+    descriptive_before = 0
     for mutant in before.mutants:
         if mutant.cls != SURVIVED_UNGUARDED:
             continue
+        if descriptive_keys & set(mutant.touches):
+            descriptive_before += 1
+            continue
+        actionable_before += 1
         landed = after_by_id.get(mutant.id)
         cls_after = landed.cls if landed else "MISSING"
         transitions[cls_after] = transitions.get(cls_after, 0) + 1
@@ -229,6 +241,15 @@ def verify_lift(
             killed_from_unguarded += 1
         elif cls_after in ("SURVIVED_GUARDED", "SURVIVED_UNGUARDED"):
             still_missed += 1
+
+    # The same split after augmentation, so the line can say 12 -> 9, not 23 -> 20.
+    aug_descriptive = 0
+    for mutant in after.mutants:
+        if mutant.cls == SURVIVED_UNGUARDED and descriptive_keys & set(mutant.touches):
+            aug_descriptive += 1
+    actionable_after = (
+        aug_summary["classes"].get(SURVIVED_UNGUARDED, 0) - aug_descriptive
+    )
 
     # Pair trials by id: the deck is identical, so any drift is a real bug.
     before_by_id = {m.id: m for m in before.mutants}
@@ -265,6 +286,10 @@ def verify_lift(
         },
         "equivalent_controls": equivalent_total,
         "unguarded_before": base_summary["classes"].get(SURVIVED_UNGUARDED, 0),
+        "blind_spots_before": actionable_before,
+        "blind_spots_after": actionable_after,
+        "descriptive_before": descriptive_before,
+        "descriptive_after": aug_descriptive,
         "unguarded_killed": killed_from_unguarded,
         "unguarded_still_missed": still_missed,
         "unguarded_transitions": dict(sorted(transitions.items())),
@@ -761,29 +786,31 @@ def run_suggest(
             f"({after['kill_rate_graph'] * 100:.2f}%)",
             file=stream,
         )
-        ub = result["unguarded_before"]
-        if ub:
-            # Name the outcome, not just the count: 0 unguarded does not mean the
-            # corruption was noticed, and the next line says so. Report the
-            # transitions that actually happened rather than a fixed pair of
-            # labels -- a blind spot can end up KILLED, newly read-but-missed, or
-            # still unread, and which of those it is depends on the deck.
+        before_spots = result["blind_spots_before"]
+        after_spots = result["blind_spots_after"]
+        if before_spots or result["descriptive_before"]:
+            # "Blind spot" = actionable unguarded, the same number `run` and the
+            # HTML report print. Descriptive survivors are named separately so the
+            # word never means two things.
             landed = result["unguarded_transitions"]
             parts = []
             if landed.get("KILLED"):
                 parts.append(f"caught {landed['KILLED']}")
             if landed.get("SURVIVED_GUARDED"):
-                parts.append(
-                    f"{landed['SURVIVED_GUARDED']} now read but still missed"
-                )
+                parts.append(f"{landed['SURVIVED_GUARDED']} now read but still missed")
             if landed.get("SURVIVED_UNGUARDED"):
                 parts.append(f"{landed['SURVIVED_UNGUARDED']} still unread")
-            print(
-                f"        blind spots {ub} → {after['unguarded']}: "
-                + " · ".join(parts),
-                file=stream,
+            line = (
+                f"        blind spots {before_spots} → {after_spots}: "
+                + " · ".join(parts)
             )
-        else:
+            if result["descriptive_before"]:
+                line += (
+                    f" (plus {result['descriptive_before']} descriptive, "
+                    "intentionally unread, not targeted)"
+                )
+            print(line, file=stream)
+        elif result["unguarded_before"]:
             print(
                 f"        unguarded {before['unguarded']} → {after['unguarded']}",
                 file=stream,

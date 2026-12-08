@@ -23,7 +23,9 @@ git clone https://github.com/kketchup777-cpu/mutagraph && cd mutagraph
 uv sync                                                  # installs relate-db==1.5.0 (the embedded engine) + mutagraph
 ```
 
-If `relate` is not found afterwards, run `export PATH="$HOME/.local/bin:$PATH"`. Tested with relate **1.5.0**. No API keys, no server, no network at run time. Usage metrics are switched off in every script (`DO_NOT_TRACK=1`).
+If `relate` is not found afterwards, run `export PATH="$HOME/.local/bin:$PATH"`. Tested with relate **1.5.0**. No API keys, no server, no network at run time.
+
+Every script here and every `relate` command in the examples below sets `DO_NOT_TRACK=1`, which suppresses the CLI's first-run notice (`relate collects anonymous usage metrics; disable anytime: relate telemetry off`) and the reporting it warns about. If you invoke `relate` without it, that notice is expected; `relate telemetry off` makes it permanent for your user.
 
 ### In a Codespace (no local install)
 
@@ -78,23 +80,37 @@ The ledger is a Relate **directory store** written with the JSON codec (`.mutagr
 
 ```
 (:Run)<-[:IN_RUN]-(:Mutant {id, op, class, target, spec_json})-[:KILLED_BY]->(:Check {id, suite, clause, cypher})
-                  (:Mutant)-[:TOUCHES]->(:Footprint {key})<-[:READS]-(:Check)
+                  (:Mutant)-[:TOUCHES]->(:Footprint {key, descriptive?})<-[:READS]-(:Check)
 ```
 
 A **footprint** is a key such as `R:LOCKED`, `P:Inspection.date` or `RP:TRAINED_ON.date`. Mutants record what they touched, checks declare what they read, and coverage questions become graph questions. Try these on the quickstart ledger:
 
-**Blind spots:** the footprints that surviving mutants touched and no check reads.
+**Blind spots:** the footprints that surviving mutants touched, no check reads, and
+the suite did not declare `descriptive`. This is the same 12 the `run` summary calls
+"12 blind".
 ```bash
-relate --database .mutagraph/ledger --read-only --markdown "
+DO_NOT_TRACK=1 relate --database .mutagraph/ledger --read-only --markdown "
 MATCH (m:Mutant {class: 'SURVIVED_UNGUARDED'})-[:TOUCHES]->(f:Footprint)
-WHERE NOT EXISTS { (:Check)-[:READS]->(f) }
-RETURN f.key AS footprint, count(m) AS survivors ORDER BY survivors DESC, footprint LIMIT 10"
+WHERE NOT coalesce(f.descriptive, false) AND NOT EXISTS { (:Check)-[:READS]->(f) }
+RETURN f.key AS footprint, count(m) AS survivors ORDER BY survivors DESC, footprint"
 ```
-→ `P:Lock.serial` 4, `P:Clause.text` 3, `P:EnergySource.magnitude` 3, `R:SATISFIES` 2, …
+→ exactly five rows, summing to 12:
+
+| footprint | survivors |
+|---|---|
+| `P:Lock.serial` | 4 |
+| `P:EnergySource.magnitude` | 3 |
+| `P:EnergySource.kind` | 2 |
+| `R:SATISFIES` | 2 |
+| `R:AFFECTED_BY` | 1 |
+
+Drop the `coalesce` clause and you get 23 instead — the same mutants counted as
+unguarded by `run`, but 11 of them only touch properties the suite calls
+`descriptive`. Both numbers are real; "blind spot" is the first one.
 
 **Weak checks:** rules that read a footprint and still let mutants on it through.
 ```bash
-relate --database .mutagraph/ledger --read-only --markdown "
+DO_NOT_TRACK=1 relate --database .mutagraph/ledger --read-only --markdown "
 MATCH (c:Check)-[:READS]->(f:Footprint)<-[:TOUCHES]-(m:Mutant {class: 'SURVIVED_GUARDED'})
 RETURN c.id AS check, count(DISTINCT m) AS missed, collect(DISTINCT f.key)[..3] AS via
 ORDER BY missed DESC, check LIMIT 5"
@@ -103,7 +119,7 @@ ORDER BY missed DESC, check LIMIT 5"
 
 **Load-bearing checks:** rules that are the *only* one to catch some mutant. Delete one of these and real corruption goes unnoticed.
 ```bash
-relate --database .mutagraph/ledger --read-only --markdown "
+DO_NOT_TRACK=1 relate --database .mutagraph/ledger --read-only --markdown "
 MATCH (m:Mutant)-[:KILLED_BY]->(c:Check)
 WHERE COUNT { (m)-[:KILLED_BY]->(:Check) } = 1
 RETURN c.id AS check, count(m) AS sole_kills ORDER BY sole_kills DESC, check"
@@ -112,7 +128,7 @@ RETURN c.id AS check, count(m) AS sole_kills ORDER BY sole_kills DESC, check"
 
 **Naive rules vs graph rules.**
 ```bash
-relate --database .mutagraph/ledger --read-only --markdown "
+DO_NOT_TRACK=1 relate --database .mutagraph/ledger --read-only --markdown "
 MATCH (c:Check) RETURN c.suite AS suite, count(c) AS checks,
        sum(COUNT { (c)<-[:KILLED_BY]-(:Mutant) }) AS kills ORDER BY suite"
 ```
@@ -139,14 +155,18 @@ uv run mutagraph suggest --store examples/loto/plant.rl --checks examples/loto/c
 - `--verify` replays the same mutants against the old and the augmented suite on clones. It prints the graph kill rate before → after, then what became of each blind spot, then the equivalent-control false alarms. It exits 4 if any harmless control starts firing. The middle clause is the honest part, and it names the outcome each mutant actually reached:
 
   ```
-  blind spots 23 → 20: caught 3 · 20 still unread          # quickstart, seed 7
-  blind spots 10 → 0: caught 7 · 3 now read but still missed   # frozen deck
+  blind spots 12 → 9: caught 3 · 9 still unread (plus 11 descriptive, intentionally unread, not targeted)
+  blind spots 10 → 0: caught 7 · 3 now read but still missed
   ```
+
+  ("Blind spot" means the same thing here as in `run` and the HTML report: a survivor
+  no check reads, excluding footprints the suite declares `descriptive`. The first
+  line is the quickstart at seed 7; the second is the frozen deck.)
 
   A blind spot that becomes *read but still missed* gained a rule that looks at it and does not notice the change — not a catch. One that is *still unread* gained nothing at all. Neither is counted in the headline as killed, and the counts always add up to the number before the arrow.
 - `--max-rules K` keeps the K proposals that cover the most distinct footprints.
 
-On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **148/168** semantic mutants instead of 105/168 (62.5% → 88.1%), with **0/32** false alarms. Of the 10 corruptions nothing originally read, **7 are now caught** and **3 are now read but still missed**: the new rule looks at those three properties and does not notice the specific change, so `unguarded 10 → 0` here means "no longer invisible", not "all caught". The quickstart deck is a weaker result and is reported as such: of its 23 unguarded mutants, 3 are caught and **20 are still unread** — the mined rules cover a different part of the graph, so the unguarded count only falls to 20. A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms.
+On the frozen 200-mutant benchmark deck (below), the augmented LOTO suite kills **148/168** semantic mutants instead of 105/168 (62.5% → 88.1%), with **0/32** false alarms. Of the 10 corruptions nothing originally read, **7 are now caught** and **3 are now read but still missed**: the new rule looks at those three properties and does not notice the specific change, so `unguarded 10 → 0` here means "no longer invisible", not "all caught". The quickstart deck is a weaker result and is reported as such: of its 12 blind spots, 3 are caught and **9 are still unread** — the mined rules cover a different part of the graph. (It has 23 unguarded mutants in total; the other 11 sit on descriptive footprints and are not targetable.) A second, separately written domain (`examples/agent_memory`: AI agents, tool-permission grants, revocations and cited beliefs) goes from **31/56 to 50/56** with 0/12 false alarms.
 
 To reproduce the LOTO figure, run `./eval.sh` once (it writes the fixture, the mutant deck and the frozen suite into `eval/out/`), then:
 
@@ -299,7 +319,7 @@ The held-out run scores **95**, not 100, and that is by design. `readme_claims` 
 ## Limits
 
 - **Demo-sized graphs.** The stores have tens of nodes. The per-mutant cost is about one transaction plus one run of every check, so it grows with check cost × mutant count. We have not benchmarked large graphs.
-- **Footprints are declared, not inferred.** If a check's `reads` list is wrong, blind-spot classification is wrong too. Mutagraph does not parse Cypher to verify it.
+- **`reads` is declared by the author, and only linted.** If a check's `reads` list is wrong, the blind-spot classification is wrong too. `mutagraph lint-checks` reads each check's Cypher and reports any footprint it touches that `reads` omits, so a missing declaration is caught rather than trusted — but the linter is conservative and not a Cypher parser: it matches label, type and property patterns, does not attribute an ambiguous binding like `(x:A:B)` to either label, and never infers that a declared key is unused. A check whose Cypher is generated or deeply nested can still under-declare.
 - **Mutants are single, local edits.** Coordinated multi-edit corruption, and changes to the *meaning* of free text, are out of scope. The generator does mutate descriptive strings (names, clause text), and those show up as unguarded. That is accurate (no rule watches the regulation text) but may not matter to you.
 - **`suggest` proposes; you decide.** Its rules encode what the clean graph looks like today. Some will be wrong for data that legitimately changes.
 - **Needs `uid`/`rid` properties** on every node and relationship of the target store.

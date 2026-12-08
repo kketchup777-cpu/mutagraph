@@ -11,7 +11,7 @@ import os
 
 import pytest
 
-from conftest import CHECKS
+from conftest import CHECKS, SPECS
 from mutagraph.classify import KILLED, SURVIVED_UNGUARDED
 from mutagraph.ledger import (
     coverage_rows,
@@ -260,3 +260,64 @@ def test_execute_campaign_does_not_write_to_the_source(store_path, checks_path, 
         run_id="no-write",
     )
     assert source_hash(store_path) == before
+
+
+def test_descriptive_is_written_to_the_ledger_footprints(
+    store_path, checks_path, tmp_path
+):
+    """The graph must carry `descriptive`, or no query can reproduce the CLI's count.
+
+    The tool prints "12 blind spots" and "11 descriptive". A reader querying the
+    ledger has to be able to apply the same rule, so the declaration belongs in the
+    graph, not only in checks.json.
+    """
+    import json
+    import pathlib
+
+    import relate
+
+    from mutagraph.classify import load_checks
+    from mutagraph.ledger import write_ledger
+    from mutagraph.runner import execute_campaign
+
+    original = json.loads(pathlib.Path(checks_path).read_text())
+    suite = load_checks(checks_path)
+    property_keys = sorted({key for c in suite for key in c.reads if key.startswith("P:")})
+    assert property_keys, "the fixture suite must read some property footprint"
+
+    original["descriptive"] = [property_keys[0]]
+    declared = tmp_path / "checks-descriptive.json"
+    declared.write_text(json.dumps(original), encoding="utf-8")
+
+    campaign = execute_campaign(
+        store_path=store_path,
+        checks_path=str(declared),
+        specs=json.loads(json.dumps(SPECS)),
+        run_id="descriptive-test",
+    )
+    ledger = tmp_path / "ledger"
+    write_ledger(ledger, campaign)
+
+    conn = relate.connect(str(ledger), read_only=True)
+    try:
+        rows = conn.execute(
+            "MATCH (f:Footprint) WHERE coalesce(f.descriptive, false) "
+            "RETURN f.key AS key ORDER BY key"
+        ).fetchall()
+        blind = conn.execute(
+            "MATCH (m:Mutant {class: 'SURVIVED_UNGUARDED'})-[:TOUCHES]->(f:Footprint) "
+            "WHERE NOT coalesce(f.descriptive, false) "
+            "AND NOT EXISTS { (:Check)-[:READS]->(f) } "
+            "RETURN count(DISTINCT m) AS n"
+        ).single()["n"]
+        unguarded_all = conn.execute(
+            "MATCH (m:Mutant {class: 'SURVIVED_UNGUARDED'}) RETURN count(m) AS n"
+        ).single()["n"]
+    finally:
+        conn.close()
+
+    # Exactly the declared key, so the query filter is not a guess.
+    assert [r["key"] for r in rows] == [property_keys[0]]
+    assert unguarded_all > 0, "the fixture must produce unguarded survivors"
+    # The documented query can only narrow, never widen, the unguarded count.
+    assert blind <= unguarded_all

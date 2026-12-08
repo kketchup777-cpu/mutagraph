@@ -53,7 +53,7 @@ Artefacts (all under $OUT/):
   checks.augmented.json   original suite + mined guards
 
 Ask the ledger directly (needs the relate CLI, for exploration only):
-  relate --database $OUT/ledger --read-only \\
+  DO_NOT_TRACK=1 relate --database $OUT/ledger --read-only \\
     "MATCH (s:Suggestion)-[:GUARDS]->(f:Footprint) RETURN s.id AS id, f.key AS footprint"
 
 Re-run the augmented suite:
