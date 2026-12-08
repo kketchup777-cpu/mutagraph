@@ -36,6 +36,7 @@ from .synth import (
 __all__ = [
     "SuggestionError",
     "two_fold_holdout",
+    "_domain_of",
     "run_suggest",
     "write_suggestions_to_ledger",
     "verify_lift",
@@ -172,6 +173,29 @@ def verify_lift(
             specs=specs,
             run_id="suggest-after",
         )
+        # Would these rules fire on legitimate growth? Measured while the augmented
+        # document is still on disk, and best-effort: a control that itself fails must
+        # not invalidate the verification it accompanies.
+        growth: dict = {
+            "scenarios": 0,
+            "checks": len(after.suite),
+            "false_alarms": 0,
+            "fired": [],
+            "snapshot_families": [],
+            "note": "not measured",
+        }
+        try:
+            from .growth import run_growth_control
+
+            domain = _domain_of(augmented)
+            if domain:
+                growth = dict(
+                    run_growth_control(store_path, augmented_path, domain, workdir=tmp)
+                )
+            else:
+                growth["note"] = "no growth scenarios are defined for this suite"
+        except Exception as exc:  # noqa: BLE001 - never fail a verify over the control
+            growth["note"] = f"not measured: {type(exc).__name__}: {exc}"
     finally:
         if created_tmp:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -262,6 +286,7 @@ def verify_lift(
     ]
 
     return {
+        "growth": growth,
         "before": {
             "graph_killed": base_graph,
             "semantic": base_summary["semantic"],
@@ -531,6 +556,23 @@ def two_fold_holdout(
     }
 
 
+def _domain_of(document: dict) -> str | None:
+    """The growth-scenario domain for a checks document, or None.
+
+    Chosen by the check ids the suite contains rather than by the store path: a store
+    can be anywhere, but a suite that names ``Belief``/``Agent`` is the agent-memory
+    domain and one that names ``Machine``/``Procedure`` is the plant.
+    """
+    text = json.dumps(document, sort_keys=True)
+    if '"G1-coverage"' in text or "Machine" in text:
+        if "Belief" in text or "Agent" in text:
+            return "agent_memory"
+        return "loto"
+    if "Belief" in text or "Agent" in text:
+        return "agent_memory"
+    return None
+
+
 def load_json(path: str) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         return json.load(fh)
@@ -769,9 +811,12 @@ def run_suggest(
     after_summary = {
         **after,
         "classes": after.get("classes", {}),
-        "unguarded_actionable": after.get("unguarded", 0),
+        # The split, not the raw count: the report labels this tile and its verdict
+        # "blind spots", so handing it the unguarded total would put 20 where the
+        # CLI says 9 -- exactly the two-meanings bug this release is fixing.
+        "unguarded_actionable": result["blind_spots_after"],
         "survived_unguarded": after.get("unguarded", 0),
-        "survived_descriptive": 0,
+        "survived_descriptive": result["descriptive_after"],
     }
     if as_json:
         # Emitted after the gate below; kept here as a single document so
@@ -822,6 +867,28 @@ def run_suggest(
             f"{result['median_ms_after']:.2f} ms/mutant",
             file=stream,
         )
+        growth = result.get("growth") or {}
+        if growth.get("scenarios"):
+            families = ", ".join(growth.get("snapshot_families") or []) or "none"
+            print(
+                f"        legitimate-change false alarms {growth['false_alarms']}/"
+                f"{growth['checks']} augmented checks over "
+                f"{growth['scenarios']} valid growth scenarios "
+                f"(families that fired: {families})",
+                file=stream,
+            )
+            # Name the failure mode plainly: these are snapshot rules, and a reader
+            # who adopts them without review will get paged on a good day.
+            print(
+                "        ↑ those families encode today's counts/degrees; review them "
+                "before adopting (see README 'snapshot rules')",
+                file=stream,
+            )
+        elif growth.get("note"):
+            print(
+                f"        legitimate-change control: {growth['note']}",
+                file=stream,
+            )
     # The gate is on the after-state, per the command contract: a suite that
     # fires on a change that changed nothing is not trustworthy, whether the
     # offending check is old or new. The split below says which, because the

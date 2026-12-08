@@ -12,7 +12,7 @@ import os
 import pytest
 
 from conftest import CHECKS, SPECS
-from mutagraph.classify import KILLED, SURVIVED_UNGUARDED
+from mutagraph.classify import KILLED, SURVIVED_UNGUARDED, load_checks
 from mutagraph.ledger import (
     coverage_rows,
     explain_mutant,
@@ -321,3 +321,41 @@ def test_descriptive_is_written_to_the_ledger_footprints(
     assert unguarded_all > 0, "the fixture must produce unguarded survivors"
     # The documented query can only narrow, never widen, the unguarded count.
     assert blind <= unguarded_all
+
+
+def test_a_rebuilt_campaign_keeps_the_descriptive_declaration(store_path, checks_path, campaign, tmp_path):
+    """A report re-rendered from the ledger must count blind spots the same way.
+
+    `suggest --html-after` rebuilds the campaign from the ledger instead of re-running
+    the mutants. If the rebuild drops `descriptive`, the annotated page prints the raw
+    unguarded total under the "Blind spots" label -- 23 where the CLI says 12 -- which
+    is the two-meanings bug in a different file.
+    """
+    import json
+    import pathlib
+
+    from mutagraph.ledger import campaign_from_ledger, write_ledger
+    from mutagraph.runner import execute_campaign
+
+    original = json.loads(pathlib.Path(checks_path).read_text())
+    suite = load_checks(checks_path)
+    keys = sorted({key for check in suite for key in check.reads if key.startswith("P:")})
+    original["descriptive"] = keys[:2]
+    declared = tmp_path / "checks-d.json"
+    declared.write_text(json.dumps(original), encoding="utf-8")
+
+    fresh = execute_campaign(
+        store_path=store_path,
+        checks_path=str(declared),
+        specs=json.loads(json.dumps(SPECS)),
+        run_id="rebuild-test",
+    )
+    ledger = tmp_path / "ledger"
+    write_ledger(ledger, fresh)
+
+    rebuilt = campaign_from_ledger(str(ledger))
+    assert tuple(rebuilt.suite.descriptive) == tuple(sorted(original["descriptive"]))
+    # And the summaries agree, which is what the report renders.
+    assert summarise(rebuilt.mutants, rebuilt.suite) == summarise(
+        fresh.mutants, fresh.suite
+    )

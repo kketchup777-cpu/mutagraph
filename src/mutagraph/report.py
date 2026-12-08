@@ -753,11 +753,19 @@ def _verdict(summary: dict, after: dict | None) -> str:
             f"Graph rules caught <b class='v-kill'>{rate * 100:.1f}%</b>"
             f"<span class='v-muted'> → </span>"
             f"<b class='v-kill'>{after_rate * 100:.1f}%</b> of {semantic} realistic "
-            f"corruptions. Blind-spot mutants "
-            f"<b class='v-blind'>{unguarded}</b><span class='v-muted'> → </span>"
+            f"corruptions. Blind spots "
+            # `actionable`, not raw `unguarded`: "blind spot" excludes footprints the
+            # suite declares descriptive, and this sentence is the one a reader quotes
+            # next to the CLI's "blind spots 12 → 9".
+            f"<b class='v-blind'>{actionable}</b><span class='v-muted'> → </span>"
             f"<b class='v-blind'>{after_unguarded}</b>. False alarms "
             f"<b>{before_alarms}</b><span class='v-muted'> → </span><b>{after_alarms}</b>."
         )
+        if descriptive:
+            text += (
+                f" <span class='v-muted'>({descriptive} more touched properties the "
+                "suite declares descriptive, not counted here.)</span>"
+            )
     else:
         text = (
             f"Graph rules caught <b class='v-kill'>{rate * 100:.1f}%</b> of "
@@ -824,14 +832,15 @@ def _kpi_tiles(summary: dict, after: dict | None) -> str:
                     "plain",
                 ),
                 pair(
-                    str(unguarded),
+                    # Same definition as everywhere else: actionable, not raw.
+                    str(actionable),
                     str(
                         after.get(
                             "unguarded_actionable",
                             after_classes.get("SURVIVED_UNGUARDED", 0),
                         )
                     ),
-                    "blind-spot mutants",
+                    "blind spots",
                     "blind",
                 ),
                 pair(

@@ -292,6 +292,13 @@ def campaign_from_ledger(path: str):
             "MATCH (m:Mutant)-[:KILLED_BY]->(c:Check) "
             "RETURN m.id AS id, collect(DISTINCT c.id) AS killed_by"
         ).fetchall()
+        # The `descriptive` declaration is stored on the Footprint nodes, so a rebuilt
+        # campaign can apply the same blind-spot rule as the original run. Dropping it
+        # here is what made a re-rendered report print 23 where the CLI said 12.
+        descriptive = conn.execute(
+            "MATCH (f:Footprint) WHERE coalesce(f.descriptive, false) "
+            "RETURN collect(f.key) AS keys"
+        ).single()["keys"]
 
     if not run:
         raise LedgerError(f"{path} holds no :Run node")
@@ -308,7 +315,8 @@ def campaign_from_ledger(path: str):
                 reads=tuple(sorted(row["reads"] or [])),
             )
             for row in checks
-        ]
+        ],
+        descriptive=tuple(sorted(descriptive or [])),
     )
     results = [
         MutantResult(
