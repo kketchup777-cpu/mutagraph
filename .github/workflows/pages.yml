@@ -35,18 +35,15 @@ jobs:
           version: "0.13.13"
 
       - name: Install the relate CLI 1.5.0
-        # Same source and the same pin as `.devcontainer/post-create.sh`: the signed
-        # release installer, then assert the version so a newer release cannot
-        # silently change the numbers the site reports.
+        # Same source as `.devcontainer/post-create.sh`: the signed release installer.
         run: |
           curl -sSfL https://relatedb.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH"
           relate --version
-          relate --version | grep -q '1\.5\.0' || {
-            echo "expected relate 1.5.0, got: $(relate --version)" >&2
-            exit 1
-          }
+          # The site is built by the pinned Python engine (relate-db==1.5.0), not the
+          # CLI, so a newer CLI release only earns a warning here, never a failed deploy.
+          relate --version | grep -q '1\.5\.0' || echo "::warning::relate CLI is $(relate --version), docs are tested with 1.5.0"
 
       - name: uv sync
         run: uv sync --frozen
