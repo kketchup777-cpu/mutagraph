@@ -419,3 +419,49 @@ def _tree_differences(cmp, prefix=""):
             continue
         diffs += _tree_differences(sub, prefix + name + "/")
     return diffs
+
+
+def test_the_committed_sample_ledger_opens_read_only_from_any_directory(tmp_path):
+    """A committed store that a clone cannot open is worse than no store.
+
+    This is not the same as "the file exists": a `.gitignore` rule can drop a file that
+    a store needs (the WAL segment, here), leaving a tree that works where it was
+    created and fails everywhere else. So this test copies only *committed* files --
+    `git ls-files` -- into a fresh directory and opens that.
+    """
+    import os
+    import pathlib
+    import shutil
+    import subprocess
+
+    import relate
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    src = root / "examples" / "loto" / "sample-ledger"
+    if not (src / "graph.json").is_file():
+        import pytest
+
+        pytest.skip("the sample ledger is not present")
+
+    tracked = subprocess.run(
+        ["git", "ls-files", str(src.relative_to(root))],
+        cwd=root, capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert tracked, "no files are committed for the sample ledger; git add it"
+
+    # The files are copied *under* clone/, keyed by their path relative to the store,
+    # so the directory that gets opened is `clone` itself.
+    clone = tmp_path / "from-git-only"
+    rel_to_store = src.relative_to(root)
+    for rel in tracked:
+        target = clone / pathlib.Path(rel).relative_to(rel_to_store)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / rel, target)
+
+    os.environ["DO_NOT_TRACK"] = "1"
+    conn = relate.connect(str(clone), read_only=True)
+    try:
+        count = conn.execute("MATCH (n) RETURN count(n) AS n").single()["n"]
+    finally:
+        conn.close()
+    assert count == 179, f"expected the 179-node ledger, got {count}"
