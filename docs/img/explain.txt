@@ -1,0 +1,13 @@
+$ uv run mutagraph explain --ledger .mutagraph/ledger --mutant s7-m025
+mutant   s7-m025
+op       DEL_REL
+class    SURVIVED_UNGUARDED
+target   (E2)-[:AFFECTED_BY {rid: r37}]->(M1)
+touches  R:AFFECTED_BY
+killed   —
+readers  none — no check reads this footprint
+spec     {"equivalent": false, "id": "s7-m025", "op": "DEL_REL", "rid": "r37"}
+
+before/after: none — every check returned the same result, which is
+              precisely why this mutant survived.
+hint     add a check that MATCHes (:AFFECTED_BY) and returns a uid for each violated row, then declare "R:AFFECTED_BY" in its reads

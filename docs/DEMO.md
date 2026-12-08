@@ -69,22 +69,33 @@ clipped phone shot:
   `Page.captureScreenshot` with `clip.scale = 1`: the device pixel ratio supplies the
   pixels and the clip stays in CSS units.
 
-The terminal scenes are captured by `scripts/capture_docs_images.sh`, which runs each
-command and screenshots the output it just produced — the images are transcripts, not
-mock-ups:
+The terminal scenes are rendered by `scripts/render_terminal_shots.py`, which runs each
+command in a clean copy of the tree, captures what it printed, and writes two files:
+
+- `docs/img/<scene>.png` — the terminal image;
+- `docs/img/<scene>.txt` — the exact transcript that was rendered.
+
+The `.txt` is committed so the image can be checked rather than trusted:
+`tests/test_docs_shots.py` re-runs every scene and compares the text (masking timings
+and medians, which differ per machine). A stale screenshot therefore fails the suite.
 
 1. `explain.png` — `mutagraph explain --mutant s7-m025`.
 2. `ledger-query.png` — the README's blind-spot Cypher, returning the five rows that
    sum to the 12 blind spots `run` reports.
 3. `suggest-verify.png` — the `suggest --verify` block, including the blind-spot split
    and the legitimate-change line.
-4. `mcp-ledger.png` — the real `relate serve --mcp` server answering `read_cypher`,
-   read-only notice visible.
+4. `mcp-ledger.png` — the real `relate serve --mcp` server answering `read_cypher`.
 5. `eval.png` — the last lines of `./eval.sh`, ending in `SCORE 100.0`.
 
 ```bash
-bash scripts/capture_docs_images.sh          # all scenes
+python3 scripts/render_terminal_shots.py            # render all five
+python3 scripts/render_terminal_shots.py --check    # compare only, no browser needed
+python3 scripts/render_terminal_shots.py explain    # one scene
 ```
+
+A multi-line command is drawn with one prompt and indented continuations, keeping the
+authored backslashes — a shell would print a `>` marker per line, which reads as noise
+in a still image.
 
 ## Upload checklist
 

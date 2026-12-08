@@ -604,7 +604,7 @@ def test_folds_splits_ids_and_never_lifts_by_construction(tmp_path, capsys):
     assert "scope:" in out
 
 
-def test_html_after_keeps_the_before_page_untouched(tmp_path):
+def test_html_after_keeps_the_before_page_untouched(quickstart_store, tmp_path):
     """`--html-after` must publish a real before/after pair, not two copies.
 
     A "before -> after" view is only honest if the before page is exactly what
@@ -619,7 +619,7 @@ def test_html_after_keeps_the_before_page_untouched(tmp_path):
         main(
             [
                 "run",
-                "--store", str(EXAMPLES / "loto" / "plant.rl"),
+                "--store", quickstart_store,
                 "--checks", str(_LOTO_CHECKS),
                 "--seed", "7", "--n", "40",
                 "--ledger", str(ledger),
@@ -638,7 +638,7 @@ def test_html_after_keeps_the_before_page_untouched(tmp_path):
         main(
             [
                 "suggest",
-                "--store", str(EXAMPLES / "loto" / "plant.rl"),
+                "--store", quickstart_store,
                 "--checks", str(_LOTO_CHECKS),
                 "--ledger", str(ledger),
                 "--out", str(out),
@@ -655,13 +655,13 @@ def test_html_after_keeps_the_before_page_untouched(tmp_path):
     assert after.read_bytes() != written, "the annotated copy is identical to the before page"
 
 
-def test_html_after_requires_html(tmp_path):
+def test_html_after_requires_html(quickstart_store, tmp_path):
     from mutagraph.cli import main
 
     code = main(
         [
             "suggest",
-            "--store", str(EXAMPLES / "loto" / "plant.rl"),
+            "--store", quickstart_store,
             "--checks", str(_LOTO_CHECKS),
             "--ledger", str(tmp_path / "nope"),
             "--out", str(tmp_path / "x.json"),

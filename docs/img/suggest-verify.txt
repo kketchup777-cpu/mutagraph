@@ -1,0 +1,10 @@
+$ uv run mutagraph suggest --store examples/loto/plant.rl \
+        --checks examples/loto/checks.json --ledger .mutagraph/ledger \
+        --out out/checks.augmented.json --verify --seed 7 --n 120
+38 new check(s) from 38 proposal(s) · 14 → 52 checks · wrote out/checks.augmented.json
+families: degree=18, edge-floor=9, event-order=1, label-floor=4, path=3, profile=3
+verify  graph kill 61/110 (55.45%) → 90/110 (81.82%)
+        blind spots 12 → 9: caught 3 · 9 still unread (plus 11 descriptive, intentionally unread, not targeted)
+        equivalent false alarms 0/10 · median 0.72 → 3.34 ms/mutant
+        legitimate-change false alarms 5/52 augmented checks over 5 valid growth scenarios (families that fired: degree)
+        ↑ those families encode today's counts/degrees; review them before adopting (see README 'snapshot rules')

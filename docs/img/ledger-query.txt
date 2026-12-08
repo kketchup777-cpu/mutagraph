@@ -1,0 +1,11 @@
+$ DO_NOT_TRACK=1 relate --database .mutagraph/ledger --read-only --markdown \
+    "MATCH (m:Mutant {class: 'SURVIVED_UNGUARDED'})-[:TOUCHES]->(f:Footprint) \
+    WHERE NOT coalesce(f.descriptive, false) AND NOT EXISTS { (:Check)-[:READS]->(f) } \
+    RETURN f.key AS footprint, count(m) AS survivors ORDER BY survivors DESC, footprint"
+| footprint                  | survivors |
+|----------------------------|-----------|
+| "P:Lock.serial"            | 4         |
+| "P:EnergySource.magnitude" | 3         |
+| "P:EnergySource.kind"      | 2         |
+| "R:SATISFIES"              | 2         |
+| "R:AFFECTED_BY"            | 1         |

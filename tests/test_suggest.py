@@ -819,11 +819,7 @@ LOTO_DESCRIPTIVE = {
 }
 
 
-@pytest.mark.skipif(
-    not (LOTO_STORE.is_file() and LOTO_CHECKS.is_file()),
-    reason="quickstart fixture not built; run `bash examples/loto/build.sh`",
-)
-def test_a_small_max_rules_budget_still_lifts_the_kill_rate(tmp_path):
+def test_a_small_max_rules_budget_still_lifts_the_kill_rate(quickstart_store, tmp_path):
     """``--max-rules`` must buy detection, not just a shorter file.
 
     Regression test for a real defect, reproduced only on the full quickstart
@@ -844,7 +840,7 @@ def test_a_small_max_rules_budget_still_lifts_the_kill_rate(tmp_path):
     from mutagraph.store import open_read_only
     from mutagraph.synth import prune_checks, select_proposals
 
-    store = str(LOTO_STORE)
+    store = quickstart_store
     checks_path = str(LOTO_CHECKS)
     checks = json.loads(LOTO_CHECKS.read_text(encoding="utf-8"))
     # Guard the guard: if the example stops declaring these, the regression this

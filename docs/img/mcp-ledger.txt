@@ -1,0 +1,4 @@
+$ relate serve --mcp stdio --database .mutagraph/ledger --read-only
+initialize   relate-mcp 1.5.0
+tools/list   get_schema, read_cypher
+read_cypher  {"columns":["unread","survivors"],"columnTypes":["STRING","INTEGER"],"rows":[{"unread":"L:Annotation","survivors":6},{"unread":"L:Annotation","survivors":6},{"unread":"L:Annotation","survivors":6},{"unread":"L:Annotation","survivors":6},{"unread":"L:Annotation","survivors":6},{"unread":"L:Annotation","survivors":6},{"unread":"P:Lock.serial","survivors":4},{"unread":"P:Lock.serial","survivors":4},{"unread":"P:Lock.serial","survivors":4},{"unread":"P:Lock.serial","survivors":4},{"unread":"P:EnergySource.magnitude","survivors":3},{"unread":"P:EnergySource.magnitude","survivors":3},{"unread":"P:En

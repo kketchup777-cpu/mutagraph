@@ -292,3 +292,25 @@ def campaign(store_path, checks_path):
         specs=json.loads(json.dumps(SPECS)),
         run_id="test-run",
     )
+
+
+# ---------------------------------------------------------------------------
+# the shipped quickstart fixture
+# ---------------------------------------------------------------------------
+#: A few tests exercise the real quickstart store rather than the toy plant, because
+#: the defect they guard only appears on the full 120-mutant deck. They used to skip
+#: when `examples/loto/plant.rl` was absent -- which silently disabled them in an
+#: exported copy (git archive, release tarball) where `build.sh` had not been run.
+#: Building it once per session is cheap and makes those tests run everywhere.
+@pytest.fixture(scope="session")
+def quickstart_store() -> str:
+    from mutagraph.store import build_store
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    store = os.path.join(root, "examples", "loto", "plant.rl")
+    if not os.path.isfile(store):
+        with open(
+            os.path.join(root, "examples", "loto", "plant.cypher"), encoding="utf-8"
+        ) as fh:
+            build_store(store, fh.read(), overwrite=True)
+    return store

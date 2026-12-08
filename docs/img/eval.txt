@@ -1,0 +1,15 @@
+$ ./eval.sh
+SCORE 100.0 {"agreement_killed_by": 15.0, "agreement_class": 10.0, "generated_rejudged": 10.0, "source_untouched": 10, "ledger_persisted": 15, "determinism": 10, "performance": 5.0, "tests": 5, "readme_claims": 5, "smoke": 10.0, "oracle_selftest": 5.0}
+relate: Relate v1.5.0 | product cmd: uv run --quiet mutagraph
+smoke: 10/10 (eval/smoke.log)
+oracle selftest: 5/5
+bench: 200 mutants | oracle: {'classes': {'EQUIVALENT_OK': 32, 'KILLED': 105, 'SURVIVED_GUARDED': 53, 'SURVIVED_UNGUARDED': 10}, 'kill_rate_graph': 0.625, 'kill_rate_naive': 0.0536, 'mutants': 200, 'semantic': 168}
+  agreement_killed_by     15.00/15  200/200
+  agreement_class         10.00/10  200/200
+  generated_rejudged      10.00/10  30/30 ops=['ADD_REL', 'DEL_NODE', 'DEL_REL', 'EQ_ADD_NODE', 'EQ_SET_COSMETIC', 'REDIRECT_REL', 'SET_PROP', 'SET_REL_PROP']
+  source_untouched        10.00/10  hash equal
+  ledger_persisted        15.00/15  ok
+  determinism             10.00/10  spec-replay=ok seeded-gen=ok
+  performance              5.00/5   median 0.80 ms/mutant
+  tests                    5.00/5   exit=0 passed=178
+  readme_claims            5.00/5   6 claims, false=[]
