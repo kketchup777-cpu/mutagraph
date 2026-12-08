@@ -53,16 +53,21 @@ is how the earlier cut ended up with footage and narration that disagreed.
 
 ## Screenshots for the Devpost gallery
 
-All seven images in `docs/img/` exist and are committed. The two report renders come
-from a real device profile (not `--window-size`, which headless Chrome clamps to a
-500 px minimum and so produces a clipped phone shot):
+All seven images in `docs/img/` exist and are committed. The two report renders are
+taken from the published page (`https://kketchup777-cpu.github.io/mutagraph/report.html`)
+with ego lite on a real 1440 px viewport and a real 390 px mobile emulation — not
+`--window-size`, which headless Chrome clamps to a 500 px minimum and so produces a
+clipped phone shot:
 
-- `docs/img/report-desktop.png` — 1440×900: verdict, four tiles, top of the survivor
-  map with its hatched blind-spot rows.
-- `docs/img/report-phone.png` — 390 CSS px, full page. At that width
+- `docs/img/report-desktop.png` — 1440×900, viewport: verdict, four tiles, the top of
+  the survivor map with its hatched blind-spot rows.
+- `docs/img/report-phone.png` — full page at 390 CSS px. At that width
   `document.documentElement.scrollWidth == clientWidth == 390`, so nothing is clipped
   and the page does not scroll sideways; the map becomes one card per footprint.
-  Device pixel ratio 2, palette-quantized to 128 colours (0.5 MB).
+  Rendered at device pixel ratio 2 (780 px wide) and palette-quantized to 128 colours
+  (0.5 MB). ego lite writes PNGs at CSS size, so the 2× surface is captured through
+  `Page.captureScreenshot` with `clip.scale = 1`: the device pixel ratio supplies the
+  pixels and the clip stays in CSS units.
 
 The terminal scenes are captured by `scripts/capture_docs_images.sh`, which runs each
 command and screenshots the output it just produced — the images are transcripts, not

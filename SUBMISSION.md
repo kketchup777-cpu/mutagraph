@@ -26,10 +26,15 @@ https://github.com/kketchup777-cpu/mutagraph. GitHub topics: `relate`, `relate-n
 
 Three ways to see it, cheapest first.
 
-**1. The report, right now, no login and nothing to install:**
-https://kketchup777-cpu.github.io/mutagraph/ — the generated survivor map from the
-quickstart run (seed 7, 120 mutants), plus the same map after `suggest`, so the
-before → after is visible. Static HTML, no JavaScript required.
+**1. Try it out — the report, right now, no login and nothing to install:**
+- https://kketchup777-cpu.github.io/mutagraph/ — the landing page: both domains and the
+  before → after pair.
+- https://kketchup777-cpu.github.io/mutagraph/report.html — the survivor map from the
+  quickstart run (seed 7, 120 mutants).
+- https://kketchup777-cpu.github.io/mutagraph/report-after.html — the same map after
+  `suggest`, so the before → after is visible along with the legitimate-change result.
+
+Static HTML, no JavaScript required, rebuilt by CI on every push.
 
 **2. Run it yourself:**
 https://codespaces.new/kketchup777-cpu/mutagraph — opens a ready container with

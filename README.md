@@ -1,6 +1,7 @@
 # Mutagraph
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/kketchup777-cpu/mutagraph)
+**[See a generated survivor map →](https://kketchup777-cpu.github.io/mutagraph/)**
 
 **Mutation testing for the Cypher rules your agents trust.**
 
@@ -41,6 +42,10 @@ python3 -m http.server 8000 -d out
 
 `.devcontainer/` pins `python:3.12-trixie` because the CLI links against glibc 2.39;
 the bookworm image installs the binary and then fails to run it.
+
+The published page is the real output of the quickstart below (seed 7, 120 mutants),
+rebuilt by CI on every push — so you can read the result before deciding whether to
+install anything.
 
 ## Quickstart (3 commands)
 
