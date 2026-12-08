@@ -1,7 +1,7 @@
 # Mutagraph
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/kketchup777-cpu/mutagraph)
-**[See a generated survivor map →](https://kketchup777-cpu.github.io/mutagraph/)**
+**[See a generated survivor map →](https://kketchup777-cpu.github.io/mutagraph/)** · **[Watch the 1:45 demo video →](https://youtu.be/QV2-WCnAZuU)**
 
 **Mutation testing for the Cypher rules your agents trust.**
 

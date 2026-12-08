@@ -57,13 +57,11 @@ def test_every_docs_image_referenced_exists():
         assert (ROOT / "docs" / "img" / name).is_file(), f"missing docs/img/{name}"
 
 
-def test_video_url_is_the_only_placeholder():
-    """The form requires a video link; exactly one token stands in for it."""
-    tokens = re.findall(r"\b([A-Z][A-Z0-9_]{3,})\b(?=\s|`)", SUBMISSION)
-    placeholders = {t for t in tokens if t in {"VIDEO_URL"}}
-    assert placeholders == {"VIDEO_URL"}, placeholders
-    # The old placeholder shapes must be gone for good.
-    for stale in ("<YouTube/Vimeo link", "[README claim", "verified by `./eval.sh`]"):
+def test_no_placeholders_remain_and_video_url_is_present():
+    """All placeholders must be resolved and the published demo video URL linked."""
+    assert "VIDEO_URL" not in SUBMISSION
+    assert "https://youtu.be/QV2-WCnAZuU" in SUBMISSION
+    for stale in ("<YouTube/Vimeo link", "<YouTube or Vimeo link", "[README claim", "verified by `./eval.sh`]"):
         assert stale not in SUBMISSION, f"stale placeholder survived: {stale}"
 
 

@@ -1,15 +1,6 @@
 # Devpost submission copy: Mutagraph
 
-Paste-ready fields for relate.devpost.com.
-
-**One placeholder in this file, and only one:** `VIDEO_URL` (the Devpost "Video demo
-link" field requires it). Replace every occurrence before pasting:
-
-```
-VIDEO_URL = <YouTube or Vimeo link, 1-2 min, viewable without login>
-```
-
-Everything else is final text.
+Paste-ready fields for relate.devpost.com. All links and figures are final.
 
 ---
 
@@ -46,7 +37,7 @@ uv run mutagraph run --store examples/loto/plant.rl --checks examples/loto/check
 python3 -m http.server 8000 -d out   # then open the forwarded port 8000
 ```
 
-**3. Video (1–2 min):** `VIDEO_URL`
+**3. Video (1:45, public YouTube):** https://youtu.be/QV2-WCnAZuU
 
 Screenshots are in `docs/img/`: `report-desktop.png`, `report-phone.png`,
 `explain.png`, `ledger-query.png`, `suggest-verify.png`, `mcp-ledger.png`,
