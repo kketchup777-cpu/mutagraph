@@ -18,6 +18,12 @@ else
 fi
 relate --version | head -1
 
+echo "--- uv"
+if ! command -v uv >/dev/null 2>&1; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+fi
+uv --version
+
 echo "--- uv sync"
 uv sync --quiet
 

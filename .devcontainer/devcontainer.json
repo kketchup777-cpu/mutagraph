@@ -1,15 +1,11 @@
 {
   // Open this repo in a container with everything the README asks for already
   // installed, so a judge can run the quickstart without touching their machine.
-  // Python 3.12 + uv come from the base image; the relate CLI is installed the
+  // Python 3.12 comes from the base image and post-create.sh installs uv; the relate CLI is installed the
   // same way the README installs it (signed release, verified SHA-256).
   "name": "Mutagraph",
   "image": "mcr.microsoft.com/devcontainers/python:3.12-trixie",
-  "features": {
-    "ghcr.io/astral-sh/uv:1": {}
-  },
   "postCreateCommand": "bash .devcontainer/post-create.sh",
-  "postAttachCommand": "bash examples/loto/build.sh",
   "containerEnv": {
     "DO_NOT_TRACK": "1",
     "RELATE_TELEMETRY": "off"
@@ -18,7 +14,7 @@
     // install.sh puts the binary here and `uv` puts the venv's scripts here once
     // activated; exporting it keeps `relate` and `mutagraph` on PATH in every
     // terminal, not just the one that ran postCreateCommand.
-    "PATH": "${containerEnv:HOME}/.local/bin:${containerEnv:PATH}"
+    "PATH": "/home/vscode/.local/bin:${containerEnv:PATH}"
   },
   "hostRequirements": {
     "cpus": 2
