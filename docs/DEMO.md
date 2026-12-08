@@ -49,9 +49,9 @@ bash examples/agent_memory/demo.sh >/dev/null
 
 ## 3. Screenshots for Devpost
 
-Two are already captured and committed, rendered with Playwright using a real
-device profile (not `--window-size`, which headless Chrome clamps to a 500 px
-minimum and so produces a clipped phone shot):
+All six images in `docs/img/` exist and are committed. The two report renders
+come from Playwright with a real device profile (not `--window-size`, which
+headless Chrome clamps to a 500 px minimum and so produces a clipped phone shot):
 
 - `docs/img/report-desktop.png` — 1440×900, viewport only: verdict, four tiles and
   the top of the survivor map with its hatched blind-spot rows.
@@ -84,14 +84,21 @@ for (const [name, opts, full] of [
 await b.close();'
 ```
 
-The remaining five are terminal captures:
+The terminal scenes below are captured by `scripts/capture_docs_images.sh`, which
+runs each command and screenshots the output it just produced — the images are
+transcripts, not mock-ups. Re-run it after changing any command's output:
 
-1. `explain.png` — `mutagraph explain … s7-m025`.
-2. `ledger-query.png` — the blind-spot Cypher query and its table.
-3. `suggest-verify.png` — the `suggest --verify` before → after block, including the
-   `blind spots 23 → 20: caught 3 · 20 still unread` line.
-4. `mcp-agent.png` — an agent answering from the ledger over MCP, `read_cypher` visible.
-5. `eval.png` — the last lines of `./eval.sh`, ending in `SCORE 100.0`.
+```bash
+bash scripts/capture_docs_images.sh                          # all scenes
+bash scripts/capture_docs_images.sh explain suggest-verify   # just these
+```
+
+1. `explain.png` — `mutagraph explain --mutant s7-m025`.
+2. `suggest-verify.png` — the `suggest --verify` before → after block, including the
+   blind-spot split line.
+3. `mcp-ledger.png` — the real `relate serve --mcp` server answering `read_cypher`
+   with the read-only notice visible.
+4. `eval.png` — the last lines of `./eval.sh`, ending in `SCORE 100.0`.
 
 ## 4. Upload checklist
 - Video ≤ 2:00, public or unlisted on YouTube or Vimeo, playable without login. No copyrighted music.

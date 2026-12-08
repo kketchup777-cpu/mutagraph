@@ -1,6 +1,15 @@
 # Devpost submission copy: Mutagraph
 
-Paste-ready fields for relate.devpost.com. Every number below has a source in the repository; the source is noted in brackets and should be removed before pasting.
+Paste-ready fields for relate.devpost.com.
+
+**One placeholder in this file, and only one:** `VIDEO_URL` (the Devpost "Video demo
+link" field requires it). Replace every occurrence before pasting:
+
+```
+VIDEO_URL = <YouTube or Vimeo link, 1-2 min, viewable without login>
+```
+
+Everything else is final text.
 
 ---
 
@@ -14,8 +23,29 @@ Mutation testing for the Cypher rules your agents trust: corrupt a Relate graph 
 https://github.com/kketchup777-cpu/mutagraph. GitHub topics: `relate`, `relate-neo4j-hackathon`, `mutation-testing`, `cypher`, `neo4j`.
 
 ## Demo
-- **Video (≤ 2:00):** <YouTube/Vimeo link, public or unlisted, viewable without login>
-- **Screenshots:** survivor map (desktop), blind-spot card, ledger query in the `relate` CLI, `suggest --verify` before → after, agent answering over MCP. The list is in `docs/DEMO.md` §3.
+
+Three ways to see it, cheapest first.
+
+**1. The report, right now, no login and nothing to install:**
+https://kketchup777-cpu.github.io/mutagraph/ — the generated survivor map from the
+quickstart run (seed 7, 120 mutants), plus the same map after `suggest`, so the
+before → after is visible. Static HTML, no JavaScript required.
+
+**2. Run it yourself:**
+https://codespaces.new/kketchup777-cpu/mutagraph — opens a ready container with
+Python 3.12, the relate CLI and `uv sync` already done. In the Codespace terminal:
+
+```bash
+uv run mutagraph run --store examples/loto/plant.rl --checks examples/loto/checks.json \
+    --seed 7 --n 120 --ledger .mutagraph/ledger --report out/report.json --html out/report.html
+python3 -m http.server 8000 -d out   # then open the forwarded port 8000
+```
+
+**3. Video (1–2 min):** `VIDEO_URL`
+
+Screenshots are in `docs/img/`: `report-desktop.png`, `report-phone.png`,
+`explain.png`, `suggest-verify.png`, `mcp-ledger.png`, `eval.png`. The 390 px phone
+render was measured at `scrollWidth == clientWidth == 390`, so nothing is clipped.
 
 ---
 
@@ -59,7 +89,7 @@ Coverage questions are then graph queries you run in the `relate` CLI, diff in g
 ### Results
 On the frozen benchmark deck (200 mutants, 168 semantic; an OSHA lockout/tagout program linked to the verbatim text of 29 CFR 1910.147):
 
-- **Graph-path rules catch 62.5%.** The nine rules that walk relationships catch 105/168 corruptions. Five naive count rules catch **5.4%**. [README claim markers, verified by `./eval.sh`]
+- **Graph-path rules catch 62.5%.** The nine rules that walk relationships catch 105/168 corruptions. Five naive count rules catch **5.4%**.
 - **10 corruptions are caught by nothing.** They all touch inspection evidence (`SATISFIES`) or affected-employee links (`AFFECTED_BY`), which are real gaps against §1910.147(c)(6) and (c)(9).
 - **`suggest` lifts the catch rate to 148/168 (88.1%)** with 0/32 false alarms on the equivalent controls. Of the 10 corruptions that were previously invisible, **7 are now caught and 3 are now read but still missed**: `unguarded 10 → 0` means no rule ignores them any more, not that every one is caught. `--verify` prints that split.
 - **It works on a second domain.** On a separately written agent-memory graph (agents, tool-permission grants, revocations, beliefs and citations), it raises 31/56 → 50/56 with 0/12 false alarms.
