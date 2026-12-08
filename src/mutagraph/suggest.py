@@ -745,11 +745,23 @@ def run_suggest(
         ub = result["unguarded_before"]
         if ub:
             # Name the outcome, not just the count: 0 unguarded does not mean the
-            # corruption was noticed, and the next line says so.
+            # corruption was noticed, and the next line says so. Report the
+            # transitions that actually happened rather than a fixed pair of
+            # labels -- a blind spot can end up KILLED, newly read-but-missed, or
+            # still unread, and which of those it is depends on the deck.
+            landed = result["unguarded_transitions"]
+            parts = []
+            if landed.get("KILLED"):
+                parts.append(f"caught {landed['KILLED']}")
+            if landed.get("SURVIVED_GUARDED"):
+                parts.append(
+                    f"{landed['SURVIVED_GUARDED']} now read but still missed"
+                )
+            if landed.get("SURVIVED_UNGUARDED"):
+                parts.append(f"{landed['SURVIVED_UNGUARDED']} still unread")
             print(
                 f"        blind spots {ub} → {after['unguarded']}: "
-                f"caught {result['unguarded_killed']} · "
-                f"now read but still missed {result['unguarded_still_missed']}",
+                + " · ".join(parts),
                 file=stream,
             )
         else:

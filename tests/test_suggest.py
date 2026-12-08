@@ -900,10 +900,11 @@ def test_verify_says_where_the_blind_spots_went(
     """`unguarded N -> 0` must never be presented as "all caught".
 
     A survivor can stop being unguarded by gaining a reader that still misses it
-    (SURVIVED_GUARDED). The verify block therefore reports the destination of
-    every previously-unguarded mutant: killed, or read-but-still-missed. On the
-    quickstart deck at seed 7 that split is 3 caught / 20 still missed, which is
-    very different from 23 caught.
+    (SURVIVED_GUARDED), and it can simply stay unread. The verify block therefore
+    reports the destination of every previously-unguarded mutant, whatever it is.
+    On the quickstart deck at seed 7 the split is 3 caught / 20 still unread --
+    very different from 23 caught -- and the printed line has to say which of the
+    two happened rather than assume one.
     """
     out = tmp_path / "breakdown.json"
     code = suggest_main(
@@ -940,8 +941,17 @@ def test_verify_says_where_the_blind_spots_went(
     text = capsys.readouterr().out
     if before:
         assert f"blind spots {before} \u2192" in text
-        assert f"caught {killed}" in text
-        assert f"still missed {missed}" in text
+        transitions = verify["unguarded_transitions"]
+        # Each nonzero destination is named, in the words that describe it, and a
+        # destination that did not happen is not printed.
+        if killed:
+            assert f"caught {killed}" in text
+        if transitions.get("SURVIVED_GUARDED"):
+            assert f"{transitions['SURVIVED_GUARDED']} now read but still missed" in text
+        if transitions.get("SURVIVED_UNGUARDED"):
+            assert f"{transitions['SURVIVED_UNGUARDED']} still unread" in text
+        else:
+            assert "still unread" not in text
 
 
 def test_no_proposed_rule_is_type_only_or_guards_a_descriptive_footprint(
@@ -953,8 +963,8 @@ def test_no_proposed_rule_is_type_only_or_guards_a_descriptive_footprint(
 
     * A profile rule that only tests `IS NULL` / `valueType(...)` reads a footprint
       without being able to notice a drift (`'RED-0001' -> 'drift-836'` passes a
-      type test). On the quickstart deck those rules produced zero kills and
-      turned 20 blind spots into "read but still missed".
+      type test). On the quickstart deck those rules produced zero kills while
+      still claiming the footprint was guarded.
     * A rule guarding a footprint the suite declares `descriptive` guards a
       property nobody wants checked, so it cannot count either.
     """
