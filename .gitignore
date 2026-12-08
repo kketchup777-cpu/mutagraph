@@ -23,3 +23,7 @@ smoke_test/.venv/
 
 # generated demo site (scripts/build_site.sh; the Pages workflow rebuilds it)
 site/
+
+# The committed sample ledger is a real directory store, so its WAL segment is part
+# of it: a read-only open needs the WAL, and `*.log` above would silently drop it.
+!examples/loto/sample-ledger/wal/*.log
