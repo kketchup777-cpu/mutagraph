@@ -25,7 +25,20 @@ uv sync                                                  # installs relate-db==1
 
 If `relate` is not found afterwards, run `export PATH="$HOME/.local/bin:$PATH"`. Tested with relate **1.5.0**. No API keys, no server, no network at run time. Usage metrics are switched off in every script (`DO_NOT_TRACK=1`).
 
-Prefer not to install anything? The badge above opens a GitHub Codespace that runs the same four steps for you (`.devcontainer/`, Python 3.12 + uv + the signed relate CLI, then `uv sync` and a smoke run), so it is ready when the editor opens. It needs a Debian 13 base image because the CLI links against glibc 2.39 — `python:3.12-trixie`, pinned in `devcontainer.json`.
+### In a Codespace (no local install)
+
+The badge at the top opens a container with Python 3.12, `uv`, the signed relate CLI,
+`uv sync` already run, and the quickstart below already executed once — so
+`out/report.html` exists when the editor opens. To view it, serve the folder and open
+the forwarded port:
+
+```bash
+python3 -m http.server 8000 -d out
+# then open http://localhost:8000/report.html (Codespaces forwards port 8000 for you)
+```
+
+`.devcontainer/` pins `python:3.12-trixie` because the CLI links against glibc 2.39;
+the bookworm image installs the binary and then fails to run it.
 
 ## Quickstart (3 commands)
 

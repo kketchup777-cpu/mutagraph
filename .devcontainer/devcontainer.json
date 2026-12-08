@@ -16,6 +16,15 @@
     // terminal, not just the one that ran postCreateCommand.
     "PATH": "/home/vscode/.local/bin:${containerEnv:PATH}"
   },
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      // post-create already produced out/report.html; this serves it, and
+      // Codespaces opens the forwarded port in the browser on first access.
+      "label": "Survivor map (out/report.html)",
+      "onAutoForward": "notify"
+    }
+  },
   "hostRequirements": {
     "cpus": 2
   },
