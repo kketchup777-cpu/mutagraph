@@ -359,3 +359,63 @@ def test_a_rebuilt_campaign_keeps_the_descriptive_declaration(store_path, checks
     assert summarise(rebuilt.mutants, rebuilt.suite) == summarise(
         fresh.mutants, fresh.suite
     )
+
+
+def test_the_committed_sample_ledger_regenerates_byte_for_byte(tmp_path):
+    """`examples/loto/sample-ledger/` is a committed store judges can open.
+
+    It is only useful if it is honest and reproducible: the same command, on the same
+    store and suite, must produce the same bytes. `SOURCE_DATE_EPOCH` pins the two
+    non-deterministic fields (the run's `created` stamp and its id suffix), which is
+    the same variable reproducible-build tooling uses.
+    """
+    import filecmp
+    import os
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    committed = root / "examples" / "loto" / "sample-ledger"
+    assert (committed / "graph.json").is_file(), "the sample ledger is not committed"
+
+    store = root / "examples" / "loto" / "plant.rl"
+    from mutagraph.cli import main
+
+    if not store.is_file():
+        assert main(
+            ["build-demo", "--domain", "loto", "--store", str(store), "--force"]
+        ) == 0
+
+    fresh = tmp_path / "regen"
+    # The two non-deterministic fields are both pinned by SOURCE_DATE_EPOCH.
+    os.environ["SOURCE_DATE_EPOCH"] = "1790000000"
+    try:
+        code = main(
+            [
+                "run",
+                "--store", str(store),
+                "--checks", str(root / "examples" / "loto" / "checks.json"),
+                "--seed", "7", "--n", "120",
+                "--ledger", str(fresh),
+                "--report", str(tmp_path / "r.json"),
+                "--quiet",
+            ]
+        )
+    finally:
+        os.environ.pop("SOURCE_DATE_EPOCH", None)
+    assert code == 0
+
+    compared = filecmp.dircmp(committed, fresh)
+    diffs = _tree_differences(compared)
+    assert not diffs, f"the committed sample ledger is stale: {diffs}"
+
+
+def _tree_differences(cmp, prefix=""):
+    """Every file that differs or exists on one side, recursively."""
+    diffs = [prefix + name for name in cmp.diff_files]
+    diffs += [prefix + name for name in cmp.left_only]
+    diffs += [prefix + name for name in cmp.right_only]
+    for name, sub in cmp.subdirs.items():
+        if name == "__pycache__":
+            continue
+        diffs += _tree_differences(sub, prefix + name + "/")
+    return diffs

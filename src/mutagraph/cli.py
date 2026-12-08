@@ -50,11 +50,27 @@ def _err(message: str) -> None:
 
 
 def _new_run_id() -> str:
+    """A run id from the clock and a random suffix.
+
+    ``SOURCE_DATE_EPOCH`` and ``MUTAGRAPH_RUN_ID`` both make it reproducible, which is
+    what a committed sample ledger or a byte-comparison test needs; without them the id
+    is unique per run and the ledger differs by this field alone.
+    """
     import datetime as _dt
+    import os
     import uuid
 
-    stamp = _dt.datetime.now(_dt.UTC).strftime("%Y%m%dT%H%M%SZ")
-    return f"run-{stamp}-{uuid.uuid4().hex[:6]}"
+    fixed = os.environ.get("MUTAGRAPH_RUN_ID")
+    if fixed:
+        return fixed
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch:
+        moment = _dt.datetime.fromtimestamp(int(epoch), _dt.UTC)
+    else:
+        moment = _dt.datetime.now(_dt.UTC)
+    stamp = moment.strftime("%Y%m%dT%H%M%SZ")
+    suffix = "000000" if epoch else uuid.uuid4().hex[:6]
+    return f"run-{stamp}-{suffix}"
 
 
 def cmd_run(args: argparse.Namespace) -> int:

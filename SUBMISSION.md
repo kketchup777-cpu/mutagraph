@@ -133,8 +133,118 @@ The coverage classification itself is a relationship pattern: `NOT EXISTS { (m)-
 
 ---
 
+
+## Devpost form answers
+
+Copy each field as-is. Character counts are checked in the repo's tests where the form
+publishes a limit.
+
+**Project name (≤ 60):** `Mutagraph` — 9 characters.
+
+**Elevator pitch / tagline (≤ 200):** the Tagline above — 173 characters.
+
+**Which Relate mode does your project use?**
+*Single file* for the graph under test, *Directory (JSON codec)* for the results ledger.
+
+**Recommendation:** Single file, if you are picking one. It is what the demo's target
+store is (`examples/loto/plant.rl`), it is one portable file the quickstart builds in a
+second, and it is what a judge can open with a single `relate --database …` call. The
+directory store is the better choice for the *ledger* specifically, because a JSON
+codec directory is a readable, diffable set of files in git and survives the process
+that wrote it.
+
+**Path to the persistent store in this repo:** `examples/loto/sample-ledger/`
+(directory store, JSON codec — `graph.json` plus `manifest.json`).
+
+That is a real, committed ledger from the quickstart run (seed 7, 120 mutants, 179
+nodes). It is byte-stable: `SOURCE_DATE_EPOCH=1790000000` pins the only two
+non-deterministic fields (the run's `created` stamp and its id suffix), and
+`tests/test_ledger.py::test_the_committed_sample_ledger_regenerates_byte_for_byte`
+rebuilds it and compares the whole tree. To regenerate:
+
+```bash
+SOURCE_DATE_EPOCH=1790000000 uv run mutagraph run \
+    --store examples/loto/plant.rl --checks examples/loto/checks.json \
+    --seed 7 --n 120 --ledger examples/loto/sample-ledger \
+    --report /tmp/report.json
+```
+
+Open it read-only, with no build step:
+
+```bash
+DO_NOT_TRACK=1 relate --database examples/loto/sample-ledger --read-only --markdown "
+MATCH (m:Mutant {class: 'SURVIVED_UNGUARDED'})-[:TOUCHES]->(f:Footprint)
+WHERE NOT coalesce(f.descriptive, false) AND NOT EXISTS { (:Check)-[:READS]->(f) }
+RETURN f.key AS footprint, count(m) AS survivors ORDER BY survivors DESC, footprint"
+```
+
+→ five rows summing to the 12 blind spots the run reported.
+
+**Why did you choose this mode?** A single file makes the thing being tested one
+portable artefact a judge can open in one command, while a directory store with the
+JSON codec makes the *results* readable, diffable and queryable after the process that
+wrote them has exited — which is the whole point of a ledger you hand to an agent.
+
+**Built with (≤ 25 tags):** `python`, `relate`, `relate-db`, `cypher`, `neo4j`, `mcp`,
+`mutation-testing`, `graph-database`, `uv`, `pytest`, `html`, `css` — 12 tags.
+
+### About the project (Markdown for the Devpost body)
+
+**Inspiration.** Every team building on a graph now writes guard rules: a lock must
+belong to whoever did the work, a belief must cite a source the agent consulted. Those
+rules are trusted the moment they return no rows. Unit tests have had an answer to that
+for decades — mutation testing — and graph rule suites had nothing. The other entries in
+this hackathon are checkers; this audits the checkers.
+
+**What it does.** Mutagraph takes a Relate store and a suite of Cypher checks, applies
+hundreds of small realistic corruptions to a private clone (a deleted `LOCKED` edge, a
+backdated training date, an inspector swapped for the person they inspect), re-runs every
+check after each one, and rolls back. Each survivor is classified as a rule that looked
+and missed, or a part of the graph no rule reads. The results are a Relate graph, so
+"what does nobody watch?" is a Cypher query and an agent can ask it over MCP. `suggest`
+then mines the survivors for new guard rules, deterministically and with no model, and
+replays the deck to show the before → after.
+
+**How we built it.** The engine drives the embedded Python `relate-db` engine directly:
+one transaction per mutant, a clone per campaign, read-only opens for hashing, and a
+JSON-codec directory store for the ledger. Every number in the README is enforced by
+`eval.sh`, which compares the tool's output against a frozen reference implementation
+(agreement 200/200) and a frozen 200-mutant deck. Writing the paper trail was as much
+work as the tool: the claim markers in the README are parsed and checked, so a stale
+number fails the build.
+
+**Challenges.** Three stand out. Version skew between the `relate` CLI and the pinned
+engine made CLI-built stores unreadable, so stores are built in-process by the pinned
+engine. "Unguarded" turned out to mean two different things — 12 actionable blind spots
+versus 23 including properties the suite declares descriptive — and the HTML, the CLI and
+the ledger query disagreed until the declaration itself was stored on `Footprint` nodes.
+And the first version of `suggest` scored well by proposing rules that only tested for
+null or type, which read a footprint without being able to notice a change; replacing
+them with value-pinning rules lowered our headline from 92% to 88% and that is the number
+we ship.
+
+**Accomplishments.** Every documented number reproduces from a fresh clone; the tool
+says where the blind spots went rather than implying they were caught (12 → 9: three
+caught, nine still unread); and it measures its own mined rules against valid growth
+(5 of 52 fire on a new employee or a new machine), naming the snapshot families instead
+of hiding them.
+
+**What we learned.** Honest measurement is cheaper than defending a bad number. The
+equivalent-control idea — mutants that *should* change nothing — was the single most
+useful design decision, and it caught real bugs in the check suites themselves.
+
+**What's next.** A GitHub Action so a graph guard suite can be mutation-tested in CI; a
+pluggable operator set per domain; and benchmarking beyond tens of nodes, which is the
+honest limit today.
+
+**AI disclosure.** Built with AI coding agents under human direction. DeepSeek v4.1 Flash
+and GPT-6.2 Astra wrote most of the implementation and tests; Claude Opus 5.5 wrote the
+specification, the benchmark design and the documentation. A human chose the problem, set
+the acceptance gates, and reviewed every result. The demo video is assembled by our video
+tool from real terminal runs, with synthetic narration; it is labelled as such.
+
 ## Built with
-python · relate · relate-db · cypher · mcp · uv · pytest · html/css
+python · relate · relate-db · cypher · neo4j · mcp · mutation-testing · graph-database · uv · pytest · html · css
 
 ## Relate capabilities used
 | Capability | Where |

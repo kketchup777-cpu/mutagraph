@@ -83,7 +83,15 @@ The ledger is a Relate **directory store** written with the JSON codec (`.mutagr
                   (:Mutant)-[:TOUCHES]->(:Footprint {key, descriptive?})<-[:READS]-(:Check)
 ```
 
-A **footprint** is a key such as `R:LOCKED`, `P:Inspection.date` or `RP:TRAINED_ON.date`. Mutants record what they touched, checks declare what they read, and coverage questions become graph questions. Try these on the quickstart ledger:
+A **footprint** is a key such as `R:LOCKED`, `P:Inspection.date` or `RP:TRAINED_ON.date`. Mutants record what they touched, checks declare what they read, and coverage questions become graph questions.
+
+A real ledger is committed at `examples/loto/sample-ledger/` (179 nodes, from the
+quickstart run). It is byte-stable — `SOURCE_DATE_EPOCH=1790000000` pins the run's
+timestamp and id, and a test rebuilds the tree and compares it — so you can query it
+without building anything, and the queries below run against it verbatim if you swap
+the path.
+
+Try these on the quickstart ledger (or on `examples/loto/sample-ledger/`):
 
 **Blind spots:** the footprints that surviving mutants touched, no check reads, and
 the suite did not declare `descriptive`. This is the same 12 the `run` summary calls

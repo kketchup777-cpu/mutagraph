@@ -90,6 +90,26 @@ def _batch(conn, cypher: str, rows: list[dict], chunk: int = 400) -> None:
         conn.execute(cypher, {"rows": rows[start : start + chunk]})
 
 
+def _created_timestamp() -> str:
+    """The ``created`` stamp for a run, honouring ``SOURCE_DATE_EPOCH``.
+
+    Wall-clock by default. A caller that needs a *byte-stable* ledger -- a committed
+    sample, a reproducible artefact, a test that compares two runs -- can set
+    ``SOURCE_DATE_EPOCH`` (the same variable reproducible-build tooling uses) and get
+    the same stamp every time. Without it, two identical runs differ by one field.
+    """
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch:
+        try:
+            moment = _dt.datetime.fromtimestamp(int(epoch), _dt.UTC)
+        except (TypeError, ValueError, OverflowError, OSError) as exc:
+            raise LedgerError(
+                f"SOURCE_DATE_EPOCH must be an integer Unix timestamp, got {epoch!r}"
+            ) from exc
+        return moment.replace(microsecond=0).isoformat()
+    return _dt.datetime.now(_dt.UTC).replace(microsecond=0).isoformat()
+
+
 def write_ledger(path: str, campaign) -> str:
     """Create ``path`` fresh and write one campaign into it.
 
@@ -119,7 +139,7 @@ def write_ledger(path: str, campaign) -> str:
     os.makedirs(path, exist_ok=True)
 
     suite: CheckSuite = campaign.suite
-    created = _dt.datetime.now(_dt.UTC).replace(microsecond=0).isoformat()
+    created = _created_timestamp()
 
     previous = os.environ.get("RELATE_SNAPSHOT_FORMAT")
     os.environ["RELATE_SNAPSHOT_FORMAT"] = "json"
