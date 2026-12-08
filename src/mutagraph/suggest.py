@@ -35,6 +35,7 @@ from .synth import (
 
 __all__ = [
     "SuggestionError",
+    "two_fold_holdout",
     "run_suggest",
     "write_suggestions_to_ledger",
     "verify_lift",
@@ -398,6 +399,115 @@ def _trial_apply(store_path: str, specs: list[dict], limit: int = 40) -> None:
                     conn.autocommit = True
 
 
+def two_fold_holdout(
+    store_path: str, checks_path: str, specs: list[dict], *, progress=None
+) -> dict:
+    """Mine from one half of the mutant ids, score on the other, pool both folds.
+
+    This is the honest answer to "does it generalise, or does it memorise the
+    mutants it learned from?" -- and it is *not* held-out seeds or a new graph:
+    both folds share the clean store, and two distinct ids can describe the same
+    edit. Say that when quoting the number.
+
+    The split is the high bit of ``sha256(mutant id)``, so it is stable, unrelated
+    to the generator's own ordering, and reproducible without storing a fold file.
+    """
+    import hashlib
+
+    checks = load_json(checks_path)
+    base = execute_campaign(
+        store_path=store_path, checks_path=checks_path, specs=specs, run_id="folds-base"
+    )
+    # Graph kills are counted against the *augmented* suite, so a proposed rule
+    # counts as a graph rule -- which is the whole point of measuring after.
+    base_graph_ids = {c.id for c in base.suite if c.suite == "graph"}
+
+    def fold_of(spec_id: str) -> int:
+        return hashlib.sha256(spec_id.encode("utf-8")).digest()[0] >> 7
+
+    base_by_id = {m.id: m for m in base.mutants}
+    folds: list[dict] = []
+    pooled = {"before": 0, "after": 0, "semantic": 0}
+    for held in (0, 1):
+        mine = [
+            {
+                "id": mid,
+                "class": m.cls,
+                "op": m.op,
+                "touches": m.touches,
+            }
+            for mid, m in base_by_id.items()
+            if fold_of(mid) != held
+        ]
+        hold = [spec for spec in specs if fold_of(spec["id"]) == held]
+        if progress:
+            progress(held, len(mine), len(hold))
+        augmented, _ = synthesize_proposals(store_path, checks, report={"mutants": mine})
+        aug_path_checks = augmented
+        after = execute_campaign(
+            store_path=store_path,
+            checks_path=_write_temp_checks(aug_path_checks),
+            specs=hold,
+            run_id=f"folds-held{held}",
+        )
+
+        after_graph_ids = {c.id for c in after.suite if c.suite == "graph"}
+
+        def stat(mutants, graph_ids) -> dict:
+            semantic = [m for m in mutants if not m.equivalent]
+            return {
+                "graph_killed": sum(
+                    1 for m in semantic if set(m.killed_by) & graph_ids
+                ),
+                "semantic": len(semantic),
+                "survived_unguarded": sum(
+                    1 for m in mutants if m.cls == "SURVIVED_UNGUARDED"
+                ),
+                "control_false_alarms": sum(
+                    1 for m in mutants if m.cls == "EQUIVALENT_FALSE_ALARM"
+                ),
+            }
+
+        before = stat([base_by_id[s["id"]] for s in hold], base_graph_ids)
+        after_stats = stat(after.mutants, after_graph_ids)
+        folds.append({"heldout_fold": held, "before": before, "after": after_stats})
+        for key in ("graph_killed", "semantic"):
+            pooled["before" if key == "graph_killed" else "semantic"] += before[key]
+        pooled["after"] += after_stats["graph_killed"]
+
+    return {
+        "scope": (
+            "Two-fold holdout of mutant ids on one clean graph; not a new graph "
+            "and not held-out seeds."
+        ),
+        "split": "high bit of sha256(utf-8 mutant id)",
+        "folds": folds,
+        "pooled": {
+            "before": pooled["before"],
+            "after": pooled["after"],
+            "semantic": pooled["semantic"],
+            "rate_before": round(pooled["before"] / (pooled["semantic"] or 1), 4),
+            "rate_after": round(pooled["after"] / (pooled["semantic"] or 1), 4),
+        },
+    }
+
+
+def load_json(path: str) -> dict:
+    with open(path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _write_temp_checks(document: dict) -> str:
+    import tempfile
+
+    handle = tempfile.NamedTemporaryFile(
+        "w", suffix=".json", delete=False, encoding="utf-8"
+    )
+    with handle as fh:
+        json.dump(document, fh)
+    return handle.name
+
+
 def _survivor_weights(ledger_path: str) -> dict[str, int]:
     """Footprint key -> weight for ``--max-rules``, from the ledger.
 
@@ -442,9 +552,21 @@ def _actionable(weights: dict[str, int], descriptive: set[str]) -> dict[str, int
     }
 
 
-def _emit_table(proposals: list[dict], stream) -> None:
+def _emit_table(proposals: list[dict], stream, wide: bool = False) -> None:
     if not proposals:
         print("no proposals: the ledger shows no survivor footprints to guard", file=stream)
+        return
+    if wide:
+        # One block per rule, untruncated. The table is for scanning; this is for
+        # reading or copying a rule out, and the review asked for it because the
+        # table's ellipsis hid the part that matters.
+        for proposal in proposals:
+            print(f"{proposal['id']}", file=stream)
+            print(f"  guards  {', '.join(proposal['guards']) or '—'}", file=stream)
+            print(f"  family  {proposal['family']}", file=stream)
+            print(f"  reads   {', '.join(proposal['reads'])}", file=stream)
+            print("  cypher  " + proposal["cypher"].replace("\n", "\n          "), file=stream)
+            print("", file=stream)
         return
     widths = (38, 26)
     header = f"{'new check id':<{widths[0]}} {'guards':<{widths[1]}} cypher"
@@ -472,6 +594,7 @@ def run_suggest(
     seed: int | None = None,
     n: int | None = None,
     as_json: bool = False,
+    wide: bool = False,
     stream=None,
 ) -> int:
     """Implement ``mutagraph suggest``. Returns a process exit code."""
@@ -573,7 +696,7 @@ def run_suggest(
                 + ", ".join(f"{name}={count}" for name, count in sorted(families.items())),
                 file=stream,
             )
-        _emit_table(kept, stream)
+        _emit_table(kept, stream, wide)
 
     if spec_path is None and seed is None:
         _commit(out_path, augmented, ledger_path, kept, html_path, stream)

@@ -47,20 +47,51 @@ bash examples/agent_memory/demo.sh >/dev/null
 
 **Cut list if over time:** drop the MCP scene (1:28–1:40) first and keep the CLI ledger queries. The Relate graph doing the work is worth more points than the agent shot.
 
-## 3. Screenshots for Devpost (1440 px wide where possible)
-1. `report-desktop.png`: survivor map at 1440×900; verdict, KPI tiles and the hatched blind-spot rows visible.
-2. `report-phone.png`: the same report at 390 px (list layout).
-3. `explain.png`: terminal with `mutagraph explain … s7-m025`.
-4. `ledger-query.png`: terminal with the blind-spot Cypher query and its table.
-5. `suggest-verify.png`: terminal with the `suggest --verify` before → after block.
-6. `mcp-agent.png`: an agent answering from the ledger over MCP, with the `read_cypher` call visible.
-7. `eval.png`: the last lines of `./eval.sh`, ending in `SCORE 100.0`.
+## 3. Screenshots for Devpost
 
-Capture the HTML shots with headless Chrome for consistency:
+Two are already captured and committed, rendered with Playwright using a real
+device profile (not `--window-size`, which headless Chrome clamps to a 500 px
+minimum and so produces a clipped phone shot):
+
+- `docs/img/report-desktop.png` — 1440×900, viewport only: verdict, four tiles and
+  the top of the survivor map with its hatched blind-spot rows.
+- `docs/img/report-phone.png` — iPhone 12 profile at 390 CSS px, full page. At that
+  width `document.documentElement.scrollWidth == clientWidth == 390`, so nothing is
+  clipped and the page does not scroll sideways; the map becomes one card per
+  footprint. Saved at device pixel ratio 2 (780 px wide) and palette-quantized to
+  128 colours, which is why it is 0.5 MB rather than 1.5 MB.
+
+To regenerate them (needs Node and `npx playwright`):
+
 ```bash
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
-  --window-size=1440,900 --screenshot=docs/img/report-desktop.png "file://$PWD/out/report.html"
+uv run mutagraph run --store examples/loto/plant.rl --checks examples/loto/checks.json \
+    --seed 7 --n 120 --ledger .mutagraph/ledger --report out/report.json --html out/report.html
+node --input-type=module -e '
+import { chromium, devices } from "playwright";
+const url = "file://" + process.cwd() + "/out/report.html";
+const b = await chromium.launch();
+for (const [name, opts, full] of [
+  ["report-phone.png", { ...devices["iPhone 12"], viewport: { width: 390, height: 844 },
+                         deviceScaleFactor: 2 }, true],
+  ["report-desktop.png", { viewport: { width: 1440, height: 900 } }, false],
+]) {
+  const ctx = await b.newContext(opts);
+  const p = await ctx.newPage();
+  await p.goto(url);
+  await p.screenshot({ path: "docs/img/" + name, fullPage: full });
+  await ctx.close();
+}
+await b.close();'
 ```
+
+The remaining five are terminal captures:
+
+1. `explain.png` — `mutagraph explain … s7-m025`.
+2. `ledger-query.png` — the blind-spot Cypher query and its table.
+3. `suggest-verify.png` — the `suggest --verify` before → after block, including the
+   `blind spots 23 → 20: caught 3 · now read but still missed 20` line.
+4. `mcp-agent.png` — an agent answering from the ledger over MCP, `read_cypher` visible.
+5. `eval.png` — the last lines of `./eval.sh`, ending in `SCORE 100.0`.
 
 ## 4. Upload checklist
 - Video ≤ 2:00, public or unlisted on YouTube or Vimeo, playable without login. No copyrighted music.

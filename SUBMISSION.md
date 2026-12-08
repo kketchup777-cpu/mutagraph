@@ -11,7 +11,7 @@ Mutagraph
 Mutation testing for the Cypher rules your agents trust: corrupt a Relate graph hundreds of ways, see which rules notice, and get a queryable map of what nobody is watching.
 
 ## Repository
-https://github.com/kketchup777-cpu/mutagraph. GitHub topics: `relate`, `relate-neo4j-hackathon`, `mutation-testing`, `cypher`, `graph-database`.
+https://github.com/kketchup777-cpu/mutagraph. GitHub topics: `relate`, `relate-neo4j-hackathon`, `mutation-testing`, `cypher`, `neo4j`.
 
 ## Demo
 - **Video (≤ 2:00):** <YouTube/Vimeo link, public or unlisted, viewable without login>

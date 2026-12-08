@@ -15,6 +15,8 @@ CLI stays useful for exploration and for ``relate serve --mcp``.
     mutagraph suggest   --store S.rl --checks C.json --ledger DIR --out NEW.json
                         [--max-rules K] [--verify (--spec DECK | --seed N --n N)] [--json]
     mutagraph lint-checks CHECKS.json [--store S.rl] [--json]
+    mutagraph annotate  --store S.rl --out S2.rl
+    mutagraph folds     --store S.rl --checks C.json --spec DECK.jsonl [--json]
 
 Exit codes: 0 success, 2 bad usage or invalid input, 3 the store/ledger could
 not be read, 4 the check suite is broken on the clean graph (``run``) or an
@@ -391,6 +393,175 @@ def cmd_build_demo(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# folds (two-fold holdout)
+# ---------------------------------------------------------------------------
+
+
+def cmd_folds(args: argparse.Namespace) -> int:
+    from .runner import load_specs
+    from .suggest import SuggestionError, two_fold_holdout
+
+    if not os.path.isfile(args.store):
+        _err(f"store not found: {args.store}")
+        return EXIT_STORE
+    if not os.path.isfile(args.checks):
+        _err(f"checks file not found: {args.checks}")
+        return EXIT_STORE
+    if not os.path.isfile(args.spec):
+        _err(f"spec file not found: {args.spec}")
+        return EXIT_STORE
+    try:
+        specs = load_specs(args.spec)
+    except Exception as exc:  # noqa: BLE001 - classified by main()
+        _err(str(exc))
+        return EXIT_USAGE
+    if not specs:
+        _err("the deck is empty")
+        return EXIT_USAGE
+
+    try:
+        result = two_fold_holdout(args.store, args.checks, specs)
+    except SuggestionError as exc:
+        _err(str(exc))
+        return EXIT_USAGE
+
+    if args.json:
+        print(json.dumps(result, indent=1, sort_keys=True))
+        return EXIT_OK
+
+    for fold in result["folds"]:
+        before, after = fold["before"], fold["after"]
+        print(
+            f"fold {fold['heldout_fold']}: {before['graph_killed']}/"
+            f"{before['semantic']} → {after['graph_killed']}/{after['semantic']} "
+            f"graph kills · unguarded {before['survived_unguarded']} → "
+            f"{after['survived_unguarded']} · false alarms "
+            f"{after['control_false_alarms']}"
+        )
+    pooled = result["pooled"]
+    print(
+        f"\npooled held-out: {pooled['before']} → {pooled['after']} of "
+        f"{pooled['semantic']} semantic ({pooled['rate_before'] * 100:.2f}% → "
+        f"{pooled['rate_after'] * 100:.2f}%)"
+    )
+    print(f"scope: {result['scope']}")
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------
+# annotate
+# ---------------------------------------------------------------------------
+
+
+def cmd_annotate(args: argparse.Namespace) -> int:
+    """Copy a store to a new path, adding the ``uid``/``rid`` keys mutants need."""
+    from .store import StoreError
+
+    if not os.path.isfile(args.store):
+        _err(f"store not found: {args.store}")
+        return EXIT_STORE
+    if os.path.exists(args.out):
+        _err(f"refusing to overwrite existing store: {args.out} (choose a new path)")
+        return EXIT_USAGE
+
+    # Copy *by engine clone*, not copy_store: copy_store rebuilds relationships
+    # by matching endpoints on `uid`, which is exactly the key that may be
+    # missing here. A byte copy preserves the graph, so the ids can be added
+    # afterwards without needing an id to hang them on.
+    try:
+        _clone_bytes(args.store, args.out)
+    except StoreError as exc:
+        _err(str(exc))
+        return EXIT_STORE
+
+    # Assign by insertion order, which `id()` reflects and which is stable for a
+    # given file. Existing values are never touched, so this is safe to re-run on
+    # a store that is already partly annotated.
+    import relate
+
+    report: dict[str, int] = {}
+    conn = relate.connect(args.out)
+    try:
+        conn.autocommit = False
+        before_nodes = conn.execute(
+            "MATCH (n) RETURN count(n) AS n"
+        ).single()["n"]
+        before_rels = conn.execute(
+            "MATCH ()-[r]->() RETURN count(r) AS n"
+        ).single()["n"]
+        missing_nodes = conn.execute(
+            "MATCH (n) WHERE n.uid IS NULL RETURN count(n) AS n"
+        ).single()["n"]
+        missing_rels = conn.execute(
+            "MATCH ()-[r]->() WHERE r.rid IS NULL RETURN count(r) AS n"
+        ).single()["n"]
+        if missing_nodes:
+            conn.execute(
+                "MATCH (n) WHERE n.uid IS NULL WITH n ORDER BY id(n) "
+                "WITH collect(n) AS ns UNWIND range(0, size(ns) - 1) AS i "
+                "WITH ns[i] AS n, i SET n.uid = 'n' + toString(i + 1)"
+            )
+        if missing_rels:
+            conn.execute(
+                "MATCH ()-[r]->() WHERE r.rid IS NULL WITH r ORDER BY id(r) "
+                "WITH collect(r) AS rs UNWIND range(0, size(rs) - 1) AS i "
+                "WITH rs[i] AS r, i SET r.rid = 'r' + toString(i + 1)"
+            )
+        # Uniqueness is what the mutation operators assume; check rather than
+        # promise. A pre-existing duplicate is a real problem the user must see.
+        dup_nodes = conn.execute(
+            "MATCH (n) WITH n.uid AS u, count(*) AS c WHERE c > 1 "
+            "RETURN count(*) AS n"
+        ).single()["n"]
+        dup_rels = conn.execute(
+            "MATCH ()-[r]->() WITH r.rid AS r, count(*) AS c WHERE c > 1 "
+            "RETURN count(*) AS n"
+        ).single()["n"]
+        conn.commit()
+        report = {
+            "nodes": before_nodes,
+            "relationships": before_rels,
+            "added_uid": missing_nodes,
+            "added_rid": missing_rels,
+            "duplicate_uid": dup_nodes,
+            "duplicate_rid": dup_rels,
+        }
+    finally:
+        conn.close()
+
+    print(
+        f"annotated {args.out} — {report['nodes']} nodes "
+        f"(+{report['added_uid']} uid), {report['relationships']} relationships "
+        f"(+{report['added_rid']} rid)"
+    )
+    if report["duplicate_uid"] or report["duplicate_rid"]:
+        _err(
+            f"still not unique: {report['duplicate_uid']} duplicated uid(s), "
+            f"{report['duplicate_rid']} duplicated rid(s) — fix those before running"
+        )
+        return EXIT_SUITE
+    return EXIT_OK
+
+
+def _clone_bytes(src: str, dest: str) -> None:
+    """Copy a store file-for-file, so a graph without `uid` survives intact."""
+    import shutil
+
+    from .store import StoreError
+
+    src = os.path.abspath(src)
+    dest = os.path.abspath(dest)
+    if not os.path.exists(src):
+        raise StoreError(f"store not found: {src}")
+    if os.path.exists(dest):
+        raise StoreError(f"clone destination already exists: {dest}")
+    try:
+        shutil.copyfile(src, dest)
+    except OSError as exc:
+        raise StoreError(f"could not copy {src} -> {dest}: {exc}") from exc
+
+
+# ---------------------------------------------------------------------------
 # lint-checks
 # ---------------------------------------------------------------------------
 
@@ -498,6 +669,7 @@ def cmd_suggest(args: argparse.Namespace) -> int:
             seed=args.seed if args.verify else None,
             n=args.n if args.verify else None,
             as_json=args.json,
+            wide=args.wide,
         )
     except SuggestionError as exc:
         _err(str(exc))
@@ -600,6 +772,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--html",
         help="existing HTML report to annotate with the proposals (optional)",
     )
+    sugg.add_argument(
+        "--wide",
+        action="store_true",
+        help="print each proposal on its own block with the full Cypher, untruncated",
+    )
     sugg.add_argument("--json", action="store_true", help="machine-readable output")
     sugg.set_defaults(func=cmd_suggest)
 
@@ -620,6 +797,38 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lint.add_argument("--json", action="store_true", help="machine-readable output")
     lint.set_defaults(func=cmd_lint)
+
+    ann = sub.add_parser(
+        "annotate",
+        help="copy a store, adding the uid/rid keys Mutagraph needs",
+        description=(
+            "Mutagraph names mutant targets by a unique `uid` on every node and a "
+            "unique `rid` on every relationship. Real graphs rarely have both. This "
+            "writes a new store with the missing keys added (existing values are "
+            "never changed), assigns them in insertion order, and refuses to finish "
+            "quietly if anything is still duplicated."
+        ),
+    )
+    ann.add_argument("--store", required=True, help="source store (never modified)")
+    ann.add_argument("--out", required=True, help="new store path (must not exist)")
+    ann.set_defaults(func=cmd_annotate)
+
+    folds = sub.add_parser(
+        "folds",
+        help="two-fold holdout: mine from half the mutant ids, score on the other",
+        description=(
+            "Answers 'does suggest generalise, or does it memorise?'. Mines guard "
+            "rules from one fold of mutant ids and scores them on the other, then "
+            "pools both. Note the scope it prints: both folds share the clean graph, "
+            "and two ids can describe the same edit, so this is weaker than held-out "
+            "seeds and much weaker than a new graph."
+        ),
+    )
+    folds.add_argument("--store", required=True)
+    folds.add_argument("--checks", required=True, help="the baseline suite")
+    folds.add_argument("--spec", required=True, help="the mutant deck (JSON lines)")
+    folds.add_argument("--json", action="store_true")
+    folds.set_defaults(func=cmd_folds)
 
     return parser
 

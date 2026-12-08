@@ -22,9 +22,15 @@ import sys
 os.environ.update(DO_NOT_TRACK="1", RELATE_TELEMETRY="off")
 
 # Resolve the product package from a source checkout (no install needed).
-_ROOT = Path(__file__).resolve().parents[2]
-if (_ROOT / "src" / "mutagraph").is_dir():
-    sys.path.insert(0, str(_ROOT / "src"))
+# Walk up rather than counting parents, so this still resolves when the experiment
+# directory is copied elsewhere (for example into a scratch dir by crosscheck).
+for _candidate in Path(__file__).resolve().parents:
+    if (_candidate / "src" / "mutagraph" / "synth.py").is_file():
+        sys.path.insert(0, str(_candidate / "src"))
+        _ROOT = _candidate
+        break
+else:  # pragma: no cover - a standalone copy with the package installed
+    _ROOT = Path(__file__).resolve().parents[2]
 
 from mutagraph.synth import synthesize_proposals  # noqa: E402
 

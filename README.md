@@ -39,7 +39,13 @@ uv run mutagraph run --store examples/loto/plant.rl --checks examples/loto/check
 uv run mutagraph survivors --ledger .mutagraph/ledger --unguarded
 ```
 
-Step 2 prints `120 mutants · 110 semantic · graph kill 55.5% · naive kill 1.8% · 23 unguarded (12 blind · 11 descriptive)`. Open `out/report.html` to see the survivor map. Then look at one blind spot in detail:
+Step 2 prints `120 mutants · 110 semantic · graph kill 55.5% · naive kill 1.8% · 23 unguarded (12 blind · 11 descriptive)`. Open `out/report.html` to see the survivor map — every footprint the suite's `reads` declarations cover, which rule caught what, and a hatched full-width band in place of the check columns wherever no rule reads the footprint at all:
+
+![The survivor map at 1440×900: five blind-spot footprints as hatched bands, then guarded footprints with per-check kill counts](docs/img/report-desktop.png)
+
+On a phone the per-check grid becomes one card per footprint, so the same map is readable at 390 px without horizontal scrolling ([full tall screenshot](docs/img/report-phone.png)).
+
+Then look at one blind spot in detail:
 
 ```bash
 uv run mutagraph explain --ledger .mutagraph/ledger --mutant s7-m025
@@ -111,7 +117,7 @@ uv run mutagraph suggest --store examples/loto/plant.rl --checks examples/loto/c
 ```
 
 - It writes the full augmented check suite to `--out`. It never overwrites an existing file (exit 2).
-- It prints each new check, the footprint it guards and its Cypher.
+- It prints each new check, the footprint it guards and its Cypher (truncated to fit a table; `--wide` prints one block per rule with the full Cypher, and `--json` has everything).
 - It records each proposal in the ledger as `(:Suggestion)-[:GUARDS]->(:Footprint)`.
 - `--verify` replays the same mutants against the old and the augmented suite on clones. It prints the graph kill rate before → after, then what happened to the blind spots — `blind spots 23 → 0: caught 3 · now read but still missed 20` — then the equivalent-control false alarms. It exits 4 if any harmless control starts firing. Read the middle clause: a blind spot that becomes *read but still missed* gained a rule that looks at it and does not notice the change, which is not a catch.
 - `--max-rules K` keeps the K proposals that cover the most distinct footprints.
@@ -137,7 +143,18 @@ The second command prints `graph kill 105/168 (62.50%) → 148/168 (88.10%)`, `b
 
 **Read these numbers carefully.**
 - The proposals are mined from the same mutants they are scored on.
-- With a two-fold split (mine from half the mutant IDs, score on the other half), the result is 84.5% on LOTO and 69.6% on agent memory. Reproduce it with `python experiments/moonshot_synthesis/crosscheck.py` (see that directory's `REPORT.md` for the two commands).
+- With a two-fold split (mine from half the mutant IDs, score on the other half), the result is **84.5%** on LOTO and **69.6%** on agent memory. One command each, after `./eval.sh`:
+
+  ```bash
+  uv run mutagraph folds --store eval/out/source.rl --checks eval/frozen/checks.json \
+      --spec eval/out/bench_spec.jsonl
+  # the agent-memory store and deck come from `bash examples/agent_memory/demo.sh`
+  uv run mutagraph folds --store .mutagraph/demo/agent_memory/archive.rl \
+      --checks examples/agent_memory/checks.json \
+      --spec .mutagraph/demo/agent_memory/deck.jsonl
+  ```
+
+  The first prints `pooled held-out: 105 → 142 of 168 semantic (62.50% → 84.52%)`. Both print the scope, which matters: the two folds share the clean graph and two ids can describe the same edit, so this is weaker than held-out seeds and much weaker than a second graph.
 - The full set is large: 57 proposed rules for LOTO and 37 for agent memory. Many are degree, inventory or value-range sentinels. Review them as hypotheses before adopting them; they are not OSHA citations or permission policies.
 - No proposed rule only tests for null or type. An earlier build emitted such rules, and they read a footprint without being able to catch a drift (`'RED-0001' -> 'drift-836'` passes a type test), which turned 20 blind spots into "read but missed" and killed none of them. A rule now pins a value: an observed range, an allowed set, or an exact boolean. Where no honest pin exists, `suggest` abstains instead of emitting a rule that cannot work.
 - `--max-rules` keeps a short list.
@@ -165,7 +182,14 @@ Relate capabilities this uses: the embedded Python engine (`relate-db`), single-
 
 You need two things:
 
-1. A Relate store where every node has a unique `uid` property and every relationship a unique `rid`. These are how mutants name their targets.
+1. A Relate store where every node has a unique `uid` property and every relationship a unique `rid`. These are how mutants name their targets. Most real graphs have neither, so there is a one-command helper to add them on a copy (the original is never modified):
+
+   ```bash
+   uv run mutagraph annotate --store my-graph.rl --out my-graph.annotated.rl
+   # annotated my-graph.annotated.rl — 812 nodes (+812 uid), 1403 relationships (+1403 rid)
+   ```
+
+   It assigns `n1…`/`r1…` in insertion order, leaves any existing values alone so it is safe to re-run, and exits non-zero if anything is still duplicated (which is a real problem, not something to paper over). Point `mutagraph run` at the annotated file.
 2. A `checks.json`:
 
 ```json
@@ -195,6 +219,8 @@ mutagraph survivors  --ledger DIR [--unguarded] [--json]
 mutagraph explain    --ledger DIR --mutant ID
 mutagraph suggest    --store S --checks C --ledger DIR --out NEW.json [--max-rules K] [--verify (--spec F | --seed N --n M)] [--json]
 mutagraph lint-checks CHECKS.json [--store S.rl] [--json]
+mutagraph annotate   --store S.rl --out S2.rl
+mutagraph folds      --store S.rl --checks C.json --spec DECK.jsonl [--json]
 ```
 
 `0` ok · `2` bad usage, invalid spec or checks, or refusing to overwrite · `3` store or ledger unreadable · `4` the suite errors on the clean graph, `--verify` found a new false alarm, or `lint-checks` found a mismatch.

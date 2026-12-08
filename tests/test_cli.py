@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
 from mutagraph import __version__
 from mutagraph.cli import EXIT_OK, EXIT_STORE, EXIT_SUITE, EXIT_USAGE, main
+
+
+_LOTO_CHECKS = Path(__file__).resolve().parents[1] / "examples" / "loto" / "checks.json"
 
 
 @pytest.fixture()
@@ -450,3 +454,149 @@ def test_descriptive_footprints_are_not_counted_as_blind_spots(
             key in {"P:Machine.name"} for key in m["touches"]
         )
     )
+
+
+def test_annotate_adds_the_keys_a_graph_usually_lacks(tmp_path):
+    """The review's complaint: `run` needs uid/rid, and real graphs have neither."""
+    import json
+
+    import relate
+
+    from mutagraph.cli import main
+
+    bare = tmp_path / "bare.rl"
+    conn = relate.connect(str(bare))
+    conn.execute(
+        "CREATE (m:Machine {name: 'press'})-[:HAS_SOURCE]->(e:EnergySource {name: 'm1'})"
+    )
+    assert conn.execute("MATCH (n) WHERE n.uid IS NULL RETURN count(n) AS n").single()[
+        "n"
+    ] == 2
+    conn.close()
+
+    out = tmp_path / "annotated.rl"
+    assert main(["annotate", "--store", str(bare), "--out", str(out)]) == 0
+    assert out.is_file()
+
+    check = relate.connect(str(out), read_only=True)
+    try:
+        uids = [r["u"] for r in check.execute("MATCH (n) RETURN n.uid AS u").fetchall()]
+        rids = [
+            r["r"] for r in check.execute("MATCH ()-[r]->() RETURN r.rid AS r").fetchall()
+        ]
+    finally:
+        check.close()
+    assert sorted(uids) == ["n1", "n2"], uids
+    assert rids == ["r1"], rids
+    # The relationships survived the copy -- that is the part a naive rebuild loses.
+    assert len(rids) == 1
+
+    # Existing values are never overwritten, so a second pass is a no-op.
+    again = tmp_path / "annotated2.rl"
+    assert main(["annotate", "--store", str(out), "--out", str(again)]) == 0
+    assert again.is_file()
+
+    # The output is a store `run` accepts.
+    ledger = tmp_path / "ledger"
+    report = tmp_path / "r.json"
+    assert (
+        main(
+            [
+                "run",
+                "--store",
+                str(out),
+                "--checks",
+                str(_LOTO_CHECKS),
+                "--seed",
+                "7",
+                "--n",
+                "4",
+                "--ledger",
+                str(ledger),
+                "--report",
+                str(report),
+                "--quiet",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(report.read_text())["summary"]["mutants"] == 4
+
+
+def test_annotate_refuses_to_clobber_and_reports_duplicates(tmp_path):
+    import relate
+
+    from mutagraph.cli import main
+
+    src = tmp_path / "s.rl"
+    conn = relate.connect(str(src))
+    conn.execute("CREATE (:Thing {uid: 'dup'}), (:Thing {uid: 'dup'})")
+    conn.close()
+
+    out = tmp_path / "o.rl"
+    out.write_bytes(b"not a store")
+    assert main(["annotate", "--store", str(src), "--out", str(out)]) == 2
+
+    fresh = tmp_path / "o2.rl"
+    # Duplicates are the user's problem to fix, not something to silently "repair".
+    assert main(["annotate", "--store", str(src), "--out", str(fresh)]) == 4
+
+
+def test_folds_splits_ids_and_never_lifts_by_construction(tmp_path, capsys):
+    """The two-fold number is only worth quoting if the command can produce it."""
+    import relate
+
+    from mutagraph.cli import main
+    from mutagraph.suggest import two_fold_holdout
+
+    store = tmp_path / "s.rl"
+    conn = relate.connect(str(store))
+    conn.execute(
+        "CREATE (m:Machine {uid: 'm1', name: 'press'})"
+        "-[:HAS_SOURCE {rid: 'r1'}]->(e:EnergySource {uid: 'e1', name: 'hyd'})"
+    )
+    conn.close()
+
+    specs = [
+        {
+            "id": f"s{i}",
+            "op": "SET_PROP",
+            "uid": "m1",
+            "key": "name",
+            "vtype": "plain",
+            "value": f"mutated-{i}",
+        }
+        for i in range(8)
+    ]
+    result = two_fold_holdout(
+        str(store), str(_LOTO_CHECKS), specs
+    )
+    assert len(result["folds"]) == 2
+    held = {f["heldout_fold"] for f in result["folds"]}
+    assert held == {0, 1}
+    # Every mutant id lands in exactly one held-out fold.
+    assert sum(f["before"]["semantic"] for f in result["folds"]) == result["pooled"][
+        "semantic"
+    ]
+    assert "not a new graph" in result["scope"]
+
+    # ...and the CLI reports it without inventing a lift it cannot show.
+    deck = tmp_path / "deck.jsonl"
+    deck.write_text("\n".join(json.dumps(s) for s in specs) + "\n", encoding="utf-8")
+    assert (
+        main(
+            [
+                "folds",
+                "--store",
+                str(store),
+                "--checks",
+                str(_LOTO_CHECKS),
+                "--spec",
+                str(deck),
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "pooled held-out:" in out
+    assert "scope:" in out
