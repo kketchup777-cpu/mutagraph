@@ -10,11 +10,11 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"
 export DO_NOT_TRACK=1 RELATE_TELEMETRY=off
 
-echo "--- relate CLI"
-if command -v relate >/dev/null 2>&1; then
+echo "--- relate CLI (pinned v1.5.0 to match relate-db==1.5.0)"
+if command -v relate >/dev/null 2>&1 && relate --version | head -1 | grep -q '1\.5\.0'; then
   echo "already installed: $(relate --version | head -1)"
 else
-  curl -sSfL https://relatedb.ai/install.sh | bash
+  bash scripts/install-relate-1.5.0.sh "$HOME/.local/bin"
 fi
 relate --version | head -1
 

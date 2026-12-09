@@ -6,7 +6,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
-export PATH="$HOME/.local/bin:$PATH" DO_NOT_TRACK=1 RELATE_TELEMETRY=off
+export PATH="$PATH:$HOME/.local/bin" DO_NOT_TRACK=1 RELATE_TELEMETRY=off
 log() { echo "$*" >&2; }
 
 # 0. tamper gate -----------------------------------------------------------------------
@@ -15,7 +15,18 @@ if ! (cd eval/frozen && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1); then
 fi
 
 # 1. toolchain ------------------------------------------------------------------------
-command -v relate >/dev/null || { log "relate CLI missing: curl -sSfL https://relatedb.ai/install.sh | bash"; echo 'SCORE 0 {"error":"no relate"}'; exit 1; }
+command -v relate >/dev/null || { log "relate CLI missing: bash scripts/install-relate-1.5.0.sh"; echo 'SCORE 0 {"error":"no relate"}'; exit 1; }
+RELATE_VER="$(relate --version | head -1)"
+case "$RELATE_VER" in
+  *" 1.5."* | *" v1.5."*) ;;
+  *)
+    log "VERSION MISMATCH: found '${RELATE_VER}', but eval/frozen pins relate-db==1.5.0 (snapshot format v8)."
+    log "Newer Relate CLIs (e.g. v1.6.0) write snapshot v9 during 'relate clone', which relate-db 1.5.0 cannot open."
+    log "Install the pinned v1.5.0 CLI (SHA-256 verified) with: bash scripts/install-relate-1.5.0.sh"
+    echo 'SCORE 0 {"error":"relate CLI version mismatch; need 1.5.x (run bash scripts/install-relate-1.5.0.sh)"}'
+    exit 1
+    ;;
+esac
 EPY=eval/.venv/bin/python
 if [ ! -x "$EPY" ]; then
   uv venv -q eval/.venv --python 3.12 && uv pip install -q --python "$EPY" "relate-db==1.5.0" >&2 || { echo 'SCORE 0 {"error":"eval venv"}'; exit 1; }

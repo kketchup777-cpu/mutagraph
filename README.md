@@ -18,13 +18,13 @@ SURVIVED_UNGUARDED   no check reads that relationship type or property at all: a
 ## Install (macOS or Linux, about 2 minutes)
 
 ```bash
-curl -sSfL https://relatedb.ai/install.sh | bash        # relate CLI; checks signature + SHA-256; installs to ~/.local/bin
-curl -LsSf https://astral.sh/uv/install.sh | sh          # uv (skip if you have it); it fetches Python 3.12 for you
 git clone https://github.com/kketchup777-cpu/mutagraph && cd mutagraph
+bash scripts/install-relate-1.5.0.sh                     # pinned relate CLI v1.5.0 (SHA-256 verified) -> ~/.local/bin
+curl -LsSf https://astral.sh/uv/install.sh | sh          # uv (skip if you have it); it fetches Python 3.12 for you
 uv sync                                                  # installs relate-db==1.5.0 (the embedded engine) + mutagraph
 ```
 
-If `relate` is not found afterwards, run `export PATH="$HOME/.local/bin:$PATH"`. Tested with relate **1.5.0**. No API keys, no server, no network at run time.
+If `relate` is not found afterwards, run `export PATH="$HOME/.local/bin:$PATH"`. Both the CLI and embedded `relate-db` engine are pinned to **1.5.0** (snapshot format v8; upstream Relate CLI 1.6.0 writes snapshot v9, which `relate-db==1.5.0` cannot reopen after `relate clone`). No API keys, no server, no network at run time.
 
 Every script here and every `relate` command in the examples below sets `DO_NOT_TRACK=1`, which suppresses the CLI's first-run notice (`relate collects anonymous usage metrics; disable anytime: relate telemetry off`) and the reporting it warns about. If you invoke `relate` without it, that notice is expected; `relate telemetry off` makes it permanent for your user.
 
@@ -331,7 +331,7 @@ The held-out run scores **95**, not 100, and that is by design. `readme_claims` 
 
 - **`relate: command not found`:** run `export PATH="$HOME/.local/bin:$PATH"`.
 - **`storage locked`:** another process (often a `relate serve` you left running) holds the store. Stop it, or open read-only.
-- **Relate version.** The embedded engine is pinned to `relate-db==1.5.0`, while `install.sh` always installs the newest CLI. Relate stores migrate forward only, so if `relate --version` reports something newer than 1.5.x and a run fails to open a store, delete `examples/loto/plant.rl`, rebuild it, and report the versions in an issue.
+- **Relate version.** Both the embedded engine (`relate-db==1.5.0`) and `eval/frozen/` target Relate **1.5.0** (snapshot format v8). Upstream `https://relatedb.ai/install.sh` installs newer releases (such as v1.6.0, snapshot format v9), which causes `eval.sh`'s `relate clone` step to fail with `unsupported snapshot version 9`. Run `bash scripts/install-relate-1.5.0.sh` (or open in GitHub Codespaces, which pins v1.5.0 automatically) to install the SHA-256-verified v1.5.0 CLI.
 
 ## Limits
 
