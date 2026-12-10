@@ -10,7 +10,7 @@ PY=.venv/bin/python
 if [ ! -x "$PY" ]; then
   uv venv -q .venv --python 3.12 && uv pip install -q --python "$PY" "relate-db==1.5.0" || exit 1
 fi
-command -v relate >/dev/null || { echo "FAIL relate CLI missing (curl -sSfL https://relatedb.ai/install.sh | bash)"; exit 1; }
+command -v relate >/dev/null || { echo "FAIL relate CLI missing (bash scripts/install-relate-1.5.0.sh)"; exit 1; }
 
 rm -rf data && mkdir -p data
 fail=0

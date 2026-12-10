@@ -65,7 +65,7 @@ def relate_binary() -> str:
     if not found:
         raise StoreError(
             "the `relate` CLI is not on PATH; install it with "
-            "`curl -sSfL https://relatedb.ai/install.sh | bash`"
+            "`bash scripts/install-relate-1.5.0.sh`"
         )
     return found
 
