@@ -167,4 +167,4 @@ def test_cli_complains_clearly_when_relate_is_missing(cli_free_env):
     )
     assert probe.returncode == 0, probe.stderr
     assert "StoreError" in probe.stdout
-    assert "install.sh" in probe.stdout
+    assert "install-relate-1.5.0.sh" in probe.stdout
